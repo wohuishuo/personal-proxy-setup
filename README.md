@@ -7,7 +7,7 @@
 
 **English** · [简体中文](README.zh-CN.md) · [RFC Troubleshooting Site](https://wohuishuo.github.io/cn-campus-net-rfc/)
 
-Deploy a pinned, hardened **Mihomo** personal proxy stack on **Ubuntu 24.04** with **Docker Compose**, token-protected HTTPS subscriptions, atomic certificate/config rotation, and an optional **metered guest-pass portal** (isolated process, expiry + shared upload/download quota).
+Deploy a pinned **Mihomo** personal proxy stack on **Ubuntu 24.04** with **Docker Compose**, token-protected HTTPS subscriptions, atomic certificate/config rotation, and an optional **metered guest-pass portal** (isolated process, expiry + shared upload/download quota).
 
 > **Hit campus Wi-Fi throttling, packet loss, DNS stalls, or gRPC timeouts?**  
 > Read our RFC-style field handbook with sanitized 2026-09~12 raw JSON datasets and `-race`-verified Go patches:  
@@ -54,4 +54,4 @@ sudo bash install.sh --settings /var/lib/relay-lab/settings.json
 
 ---
 
-[Quickstart](docs/quickstart.md) · [Ports](docs/ports.md) · [Guest Portal](docs/guest-portal.md) · [V6/V7 Summary](docs/v6-brutal-20261225.md) · [Pinned Dependencies](versions.lock.json) · [Security](SECURITY.md) · [MIT License](LICENSE)
+[Quickstart](docs/quickstart.md) · [Ports](docs/ports.md) · [Guest Portal](docs/guest-portal.md) · [2026-12 Benchmarks](docs/v6-brutal-20261225.md) · [Pinned Dependencies](versions.lock.json) · [Security](SECURITY.md) · [MIT License](LICENSE)

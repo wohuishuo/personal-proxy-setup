@@ -27,16 +27,16 @@ sudo bash install.sh --settings /var/lib/relay-lab/settings.json
 
 ---
 
-## 2026-12 核心升级与安全加固
+## 2026-12 变更与实测摘要
 
-### 实测性能与可用性突破（详见 [`docs/v6-brutal-20261225.md`](docs/v6-brutal-20261225.md)）
-- **Hysteria2 Brutal 向后兼容**：旧客户端保持 BBR；新客户端 `150/180 Mbps`（桌面）下 3 轮 p50 单流 `8 MiB` 下载 **`34.06 Mbps`**（较旧 BBR 有效吞吐 `3.77 Mbps` 提升 **`9.0×`**），8 并发峰值 **`59.06 Mbps`**，单流上传 **`88.02 Mbps`**（峰 **`101.32 Mbps`**）。
-- **TUIC 上行 `3.35×` 突破**：`bbr_meta_v1` 绕开 BBRv2 2% 丢包悬崖（`11.54 → 38.71 Mbps`，见 [`RFC 0014`](https://wohuishuo.github.io/cn-campus-net-rfc/reader.html?doc=rfc/rfc-0014-v7-mtu-tuic-bbrv1.md)）。
-- **修复 `url-test` 误切慢线**：改为分层 `fallback [HY2, TUIC]`，并发 `25.47 → 38.49 Mbps`、OVH `9.65 → 17.90 Mbps`。
-- **手机端消除单协议失联死穴**：由 2 个 UDP 节点升级为 6 个独立直连节点（QUIC → TCP），模拟封 UDP 可用率 **`0% → 100%`**（`5.04 s` 切换）。
-- **零远程依赖分流与 DNS**：104 条内嵌国内规则 + IP-DoH，百度 TTFB **`13.08 ms`**。
+### 实测性能与可用性改动（详见 [`docs/v6-brutal-20261225.md`](docs/v6-brutal-20261225.md)）
+- **Hysteria2 Brutal 向后兼容**：旧客户端保持 BBR；新客户端 `150/180 Mbps`（桌面）下 3 轮 p50 单流 `8 MiB` 下载 `34.06 Mbps`（较旧 BBR 有效吞吐 `3.77 Mbps` 高 `9.0×`），8 并发峰值 `59.06 Mbps`，单流上传 `88.02 Mbps`（峰 `101.32 Mbps`）。
+- **TUIC 上行提升**：客户端设为 `bbr_meta_v1`（绕开 BBRv2 的 2% 丢包阈值），3 轮上行从 `11.54` 升至 `38.71 Mbps`（`3.35×`）；服务端仍为 `bbr`，下行差异不归因于客户端参数（见 [`RFC 0014`](https://wohuishuo.github.io/cn-campus-net-rfc/reader.html?doc=rfc/rfc-0014-v7-mtu-tuic-bbrv1.md)）。
+- **避免 `url-test` 误切慢线**：改为分层 `fallback [HY2, TUIC]`，并发下载 `25.47 → 38.49 Mbps`，OVH `9.65 → 17.90 Mbps`。
+- **手机端增加直连 TCP 备用**：由 2 个 UDP 节点扩为 6 个独立直连节点（QUIC → TCP），模拟封 UDP 可用率 `0% → 100%`（`5.04 s` 切换）。
+- **零远程依赖分流与 DNS**：104 条内嵌国内规则 + IP-DoH，百度 TTFB `13.08 ms`。
 
-### 代码安全与稳定性加固（详见 [`PPS_248_STATUS.md`](PPS_248_STATUS.md)）
+### 代码安全与稳定性修复（详见 [`PPS_248_STATUS.md`](PPS_248_STATUS.md)）
 - **订阅与证书**：`check()` 强制 TLS 叶子证书 SHA-256 指纹绑定并核验已吊销旧令牌返回 `404`；`publish()` 改为暂存预检 + 原子替换。
 - **防火墙与归档**：`guest-egress.sh` 改用 `iptables-restore --wait --noflush` 原子切换，消除清空放行窗口；`extract_safe()` 用 `casefold()` 防大小写碰撞覆写。
 - **私钥门禁与访客网关**：拦截全部 `RSA`/`EC`/`DSA`/`ENCRYPTED`/`OPENSSH`/`PGP` 私钥头；修复缺失 `X-Relay-Peer` 全局折叠、缓存淘汰 `ValueError` 与多标签 `issue_key` 丢单。
