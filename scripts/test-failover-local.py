@@ -26,8 +26,8 @@ def main():
     env = lab_env(state)
     env['JP_LAB_PROJECT'] += '-failover'
     def compose(*args, check=True):
-        return run(['docker', 'compose', '-p', env['JP_LAB_PROJECT'], '-f', ROOT / 'compose.local.yaml',
-                    '-f', ROOT / 'compose.failover.yaml', *args], env=env, check=check)
+        return run(['docker', 'compose', '-p', env['JP_LAB_PROJECT'], '-f', ROOT / 'compose/compose.local.yaml',
+                    '-f', ROOT / 'compose/compose.failover.yaml', *args], env=env, check=check)
     secret = generate_secrets()
     write_private(state / 'lab-secrets.json', secret)
     generate_test_certs(state / 'certs')

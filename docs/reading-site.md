@@ -4,7 +4,7 @@
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install --require-hashes -r requirements-docs.txt
+.venv/bin/python -m pip install --require-hashes -r docs/requirements.txt
 .venv/bin/python scripts/build-docs.py
 ```
 

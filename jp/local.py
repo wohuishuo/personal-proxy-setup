@@ -37,7 +37,7 @@ def lab_env(directory, core_image=None):
 
 
 def compose(env, *args, check=True, timeout=120):
-    result = run(['docker', 'compose', '-p', env['JP_LAB_PROJECT'], '-f', ROOT / 'compose.local.yaml', *args],
+    result = run(['docker', 'compose', '-p', env['JP_LAB_PROJECT'], '-f', ROOT / 'compose/compose.local.yaml', *args],
                  env=env, timeout=timeout, check=False, cwd=ROOT)
     if check and result.returncode:
         raise RuntimeError(f'Local Compose {args[0]} failed (exit {result.returncode}); private output suppressed')

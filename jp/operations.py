@@ -153,7 +153,7 @@ def prod_context(state, release):
     manifest = read_json(path / 'manifest.json')
     env = dict(os.environ, JP_MIHOMO_IMAGE=validate_image(manifest['image']),
                JP_STATE_DIR=str(state), JP_RELEASE_DIR=str(path))
-    args = ['docker', 'compose', '-p', 'jp-proxy', '-f', str(ROOT / 'compose.prod.yaml'), '-f', str(path / 'ports.json')]
+    args = ['docker', 'compose', '-p', 'jp-proxy', '-f', str(ROOT / 'compose/compose.prod.yaml'), '-f', str(path / 'ports.json')]
     return args, env
 
 

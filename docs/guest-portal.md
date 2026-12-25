@@ -14,7 +14,7 @@
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install --require-hashes -r requirements-portal.txt
+.venv/bin/python -m pip install --require-hashes -r portal/requirements.txt
 guest_state="$HOME/.local/state/relay-guest"
 .venv/bin/python scripts/guest-portal.py --state "$guest_state" init
 .venv/bin/python scripts/guest-portal.py --state "$guest_state" serve --core /opt/mihomo/mihomo

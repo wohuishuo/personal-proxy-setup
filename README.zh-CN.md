@@ -17,7 +17,7 @@
 | 开通访客临时通行证（限时限流） | [`docs/guest-portal.md`](docs/guest-portal.md) | 独立进程、出口隔离与共享额度 |
 | 校园网 / Clash 慢、卡、超时、没网 | [CN-Campus-Net RFC](https://wohuishuo.github.io/cn-campus-net-rfc/) | 按症状查原因和可直接复制的配置 |
 | 查看 2026-12 实测对比与未测项 | [`docs/v6-brutal-20261225.md`](docs/v6-brutal-20261225.md) | Hysteria2 Brutal、TUIC `bbr_meta_v1`、手机 6 节点 |
-| 查看代码审查与修复记录 | [`PPS_248_STATUS.md`](PPS_248_STATUS.md) | 72 项测试运行，0 失败，5 跳过 |
+| 查看代码审查与修复记录 | [`docs/PPS_248_STATUS.md`](docs/PPS_248_STATUS.md) | 72 项测试运行，0 失败，5 跳过 |
 | 部署报错或文档有误 | [新建 Issue](https://github.com/wohuishuo/personal-proxy-setup/issues/new/choose) | 按脱敏表单提交 |
 
 ---
@@ -43,7 +43,7 @@ sudo bash install.sh --settings /var/lib/relay-lab/settings.json
 - **手机端增加直连 TCP 备用**：由 2 个 UDP 节点扩为 6 个独立直连节点（QUIC → TCP），模拟封 UDP 可用率 `0% → 100%`（`5.04 s` 切换）。
 - **零远程依赖分流与 DNS**：104 条内嵌国内规则 + IP-DoH，百度 TTFB `13.08 ms`。
 
-### 代码安全与稳定性修复（详见 [`PPS_248_STATUS.md`](PPS_248_STATUS.md)）
+### 代码安全与稳定性修复（详见 [`docs/PPS_248_STATUS.md`](docs/PPS_248_STATUS.md)）
 - **订阅与证书**：`check()` 强制 TLS 叶子证书 SHA-256 指纹绑定并核验已吊销旧令牌返回 `404`；`publish()` 改为暂存预检 + 原子替换。
 - **防火墙与归档**：`guest-egress.sh` 改用 `iptables-restore --wait --noflush` 原子切换，消除清空放行窗口；`extract_safe()` 用 `casefold()` 防大小写碰撞覆写。
 - **私钥门禁与访客网关**：拦截全部 `RSA`/`EC`/`DSA`/`ENCRYPTED`/`OPENSSH`/`PGP` 私钥头；修复缺失 `X-Relay-Peer` 全局折叠、缓存淘汰 `ValueError` 与多标签 `issue_key` 丢单。
@@ -61,4 +61,4 @@ sudo bash install.sh --settings /var/lib/relay-lab/settings.json
 
 ---
 
-[协议手册](docs/training/README.md) · [固定依赖](versions.lock.json) · [安全说明](SECURITY.md) · [第三方依赖](THIRD_PARTY.md) · [MIT 许可证](LICENSE)
+[协议手册](docs/training/README.md) · [固定依赖](versions.lock.json) · [安全说明](SECURITY.md) · [第三方依赖](docs/THIRD_PARTY.md) · [MIT 许可证](LICENSE)

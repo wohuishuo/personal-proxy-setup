@@ -38,7 +38,7 @@ def main():
         raise ValueError('Use a fresh external state directory')
     env = lab_env(state)
     env['JP_LAB_PROJECT'] = 'relay-bench-' + hashlib.sha256(str(state).encode()).hexdigest()[:10]
-    command = ['docker', 'compose', '-p', env['JP_LAB_PROJECT'], '-f', str(ROOT / 'compose.local.yaml'), '-f', str(ROOT / 'compose.bench.yaml')]
+    command = ['docker', 'compose', '-p', env['JP_LAB_PROJECT'], '-f', str(ROOT / 'compose/compose.local.yaml'), '-f', str(ROOT / 'compose/compose.bench.yaml')]
     def compose(*cmd, check=True, timeout=120):
         return run(command + list(cmd), env=env, check=check, timeout=timeout)
     secret = generate_secrets()

@@ -35,4 +35,4 @@
 | 管理设备 | `127.0.0.1:18769` | 管理员打开 SSH 隧道后使用的本机入口，转发至远端回环 18766 |
 | Docker 实验网络 | TCP 18080、TCP 18444、UDP 19000 | 分别用于 HTTP、TLS 和 UDP 测试，仅供隔离实验 |
 
-访客策略里出现的 TCP 80/443 是允许访问的**目标端口**。部署个人节点时，按上表所选协议放行 VPS 入站；客户端回环端口与实验端口无需对公网开放。[订阅端口映射](../compose.subscription.yaml) · [访客服务](../scripts/guest-portal.py) · [管理隧道](../portal/guest_admin.py)
+访客策略里出现的 TCP 80/443 是允许访问的**目标端口**。部署个人节点时，按上表所选协议放行 VPS 入站；客户端回环端口与实验端口无需对公网开放。[订阅端口映射](../compose/compose.subscription.yaml) · [访客服务](../scripts/guest-portal.py) · [管理隧道](../portal/guest_admin.py)

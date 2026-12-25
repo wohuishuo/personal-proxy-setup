@@ -40,7 +40,7 @@ def _check_safe_source(path):
 
 
 def main():
-    pages = sorted((ROOT / 'docs').rglob('*.md')) + [ROOT / p for p in ('README.md', 'README.zh-CN.md', 'README.ru.md', 'SECURITY.md', 'THIRD_PARTY.md', 'ci/README.md')]
+    pages = sorted((ROOT / 'docs').rglob('*.md')) + [ROOT / p for p in ('README.md', 'README.zh-CN.md', 'SECURITY.md', 'ci/README.md')]
     navigation = [ROOT / 'docs' / (name + '.md') for name in (
         'quickstart', 'ports', 'client-selection', 'architecture', 'server-setup',
         'guest-portal', 'guest-public', 'evidence', 'reading-site')]

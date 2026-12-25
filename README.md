@@ -17,7 +17,7 @@ Default stack enables `VLESS REALITY` (TCP `443`) and `Hysteria2` (UDP `443`, ba
 | Set up temporary guest passes with quota | [`docs/guest-portal.md`](docs/guest-portal.md) | Isolated process, expiry + shared UL/DL cap |
 | Client slow, timing out, or offline on Wi-Fi | [CN-Campus-Net RFC (EN)](https://wohuishuo.github.io/cn-campus-net-rfc/en/) | Copy-paste fixes for Clash / Mihomo / FlClash |
 | Read 2026-12 campus Wi-Fi benchmarks | [`docs/v6-brutal-20261225.md`](docs/v6-brutal-20261225.md) | Before/after numbers and untested limits |
-| Review recent code & security fixes | [`PPS_248_STATUS.md`](PPS_248_STATUS.md) | Fix ledger (72 tests run, 0 failed, 5 skipped) |
+| Review recent code & security fixes | [`docs/PPS_248_STATUS.md`](docs/PPS_248_STATUS.md) | Fix ledger (72 tests run, 0 failed, 5 skipped) |
 | Report a deploy bug or ask for help | [New Issue](https://github.com/wohuishuo/personal-proxy-setup/issues/new/choose) | Use the redacted issue form |
 
 ---
@@ -57,7 +57,7 @@ sudo bash install.sh --settings /var/lib/relay-lab/settings.json
 ```
 
 - **Backward-compatible Brutal**: server setting `ignore-client-bandwidth: false` keeps old clients without `up`/`down` on plain BBR automatically.
-- **2026-12 fixes** ([`PPS_248_STATUS.md`](PPS_248_STATUS.md)): revoked-token `404` checks, `casefold()` streaming archive extraction, full PEM private-key header checks (`RSA`/`EC`/`DSA`/`ENCRYPTED`/`OPENSSH`/`PGP`), fail-closed `X-Relay-Peer` rate limiting, and multi-slot `issue_key` tokens.
+- **2026-12 fixes** ([`docs/PPS_248_STATUS.md`](docs/PPS_248_STATUS.md)): revoked-token `404` checks, `casefold()` streaming archive extraction, full PEM private-key header checks (`RSA`/`EC`/`DSA`/`ENCRYPTED`/`OPENSSH`/`PGP`), fail-closed `X-Relay-Peer` rate limiting, and multi-slot `issue_key` tokens.
 
 ---
 

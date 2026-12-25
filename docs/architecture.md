@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | 安装器 | 校验主机，申请证书，部署并导出客户端配置 | [jp/quickstart.py](../jp/quickstart.py) |
 | 配置和部署 | 按协议生成配置、检查证书与监听、切换当前版本 | [jp/config.py](../jp/config.py) · [jp/operations.py](../jp/operations.py) |
-| 个人代理 | Mihomo 负责认证、路由和转发，Compose 挂载配置与证书 | [compose.prod.yaml](../compose.prod.yaml) |
+| 个人代理 | Mihomo 负责认证、路由和转发，Compose 挂载配置与证书 | [compose.prod.yaml](../compose/compose.prod.yaml) |
 | 客户端 | 把已启用的协议组合成手选、按序备用或延迟选择组 | [jp/bundle.py](../jp/bundle.py) |
 | 私有订阅（可选） | Caddy 通过 HTTPS 提供客户端配置文件 | [jp/subscription.py](../jp/subscription.py) |
 | 访客服务（可选） | Django 保存账号、期限和额度，网关把授权流量交给独立的访客 Mihomo | [portal/gateway.py](../portal/gateway.py) · [访客部署](guest-portal.md) |

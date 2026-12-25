@@ -179,7 +179,7 @@ def compose(state):
     env.update(JP_SUB_STATE=str(state), JP_SUB_IMAGE=image('caddy'),
                JP_SUB_BIND=cfg['bind'], JP_SUB_PORT=str(cfg['port']))
     project = 'jp-subscription-' + hashlib.sha256(str(state).encode()).hexdigest()[:8]
-    return ['docker', 'compose', '-p', project, '-f', str(ROOT / 'compose.subscription.yaml')], env
+    return ['docker', 'compose', '-p', project, '-f', str(ROOT / 'compose/compose.subscription.yaml')], env
 
 
 def fetch_with_cert(url, *, ca=None, resolve=None, method='GET'):

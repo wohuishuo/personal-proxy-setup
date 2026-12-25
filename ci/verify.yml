@@ -40,7 +40,7 @@ jobs:
         run: python scripts/test-failover-local.py --state "$RUNNER_TEMP/relay-policy"
       - name: Build offline documentation
         run: |
-          python -m pip install --require-hashes -r requirements-docs.txt
+          python -m pip install --require-hashes -r docs/requirements.txt
           python scripts/build-docs.py
       - name: Upload sanitized evidence and reading site
         if: success()
