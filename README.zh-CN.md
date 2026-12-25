@@ -5,7 +5,7 @@
 [![测试](https://img.shields.io/badge/tests-72%20run%20%7C%200%20failed-1d4e89)](ci/verify.yml)
 [![License](https://img.shields.io/badge/license-MIT-4b5563)](LICENSE)
 
-[English](README.md) · **简体中文** · [Русский](README.ru.md) · [**RFC 排障索引站（深色模式）**](https://wohuishuo.github.io/cn-campus-net-rfc/)
+[English](README.md) · **简体中文** · [**RFC 排障索引站（深色模式）**](https://wohuishuo.github.io/cn-campus-net-rfc/)
 
 用 **Docker Compose + 固定版本 Mihomo** 在 **Ubuntu 24.04 VPS** 上部署个人跨境代理与 Token 保护订阅服务。默认启用 `VLESS REALITY` 与 `Hysteria2`，支持按需开启其余 7 种协议及**独立隔离的访客临时通行证网站**（按到期时间与上下行总额度计费）。
 

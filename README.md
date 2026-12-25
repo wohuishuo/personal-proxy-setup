@@ -5,7 +5,7 @@
 [![Tests](https://img.shields.io/badge/tests-72%20run%20%7C%200%20failed-1d4e89)](ci/verify.yml)
 [![License](https://img.shields.io/badge/license-MIT-4b5563)](LICENSE)
 
-**English** · [简体中文](README.zh-CN.md) · [Русский](README.ru.md) · [RFC Troubleshooting Site](https://wohuishuo.github.io/cn-campus-net-rfc/)
+**English** · [简体中文](README.zh-CN.md) · [RFC Troubleshooting Site](https://wohuishuo.github.io/cn-campus-net-rfc/)
 
 Deploy a pinned, hardened **Mihomo** personal proxy stack on **Ubuntu 24.04** with **Docker Compose**, token-protected HTTPS subscriptions, atomic certificate/config rotation, and an optional **metered guest-pass portal** (isolated process, expiry + shared upload/download quota).
 
@@ -29,33 +29,29 @@ sudo bash install.sh --settings /var/lib/relay-lab/settings.json
 
 ## Architecture
 
-![Personal client connects to the VPS proxy; guests use an isolated gateway and proxy.](docs/assets/architecture.svg)
+```text
+  [Desktop / Mobile Client]   (Clash Verge · FlClash · Clash Mi)
+     │
+     ├─ CN / LAN / Portal ──► DIRECT (104 zero-download rules · IP-DoH)
+     │
+     └─ Foreign Traffic ────► Tiered fallback (NOT url-test)
+                                ├─ Tier 1 (QUIC): JP-HY2 (Brutal) ─► JP-TUIC (bbr_meta_v1)
+                                └─ Tier 2 (TCP):  AnyTLS ─► Trojan ─► SS ─► gRPC (pool2+ping15)
+                                          │
+                                          ▼
+  [Ubuntu 24.04 VPS · Docker Compose]
+     ├── jp-proxy (Mihomo, pinned digest, non-root, read-only rootfs, cap_drop ALL)
+     │     └── Default: REALITY (TCP 443) + Hysteria2 (UDP 443, backward-compat Brutal)
+     │         Optional: AnyTLS / TUIC v5 / Trojan / SS / XHTTP / WS / gRPC (7 public ports)
+     ├── subscription (Caddy HTTPS, token routes, leaf-cert SHA-256 pinning, atomic publish)
+     │     └── config.yaml (desktop) · mobile.yaml (6 independent nodes, UDP-block safe)
+     └── guest-portal [optional] (isolated Django + meter process)
+           └── atomic iptables-restore / ip6tables-restore egress isolation + shared quota
+```
 
-- **Default entries**: `VLESS REALITY` (`TCP 443`) + `Hysteria2` (`UDP 443`).
-- **Optional entries**: `AnyTLS`, `TUIC v5`, `Trojan`, `Shadowsocks` (`TCP/UDP 8388`), `VLESS` over `XHTTP` / `WS` / `gRPC`. (All 9 entries share **7 public ports** — see [`docs/ports.md`](docs/ports.md).)
-- **Security hardening (2026-12 audit)**:
-  - Atomic subscription publishing with TLS leaf-cert SHA-256 pinning & revoked-token `404` checks (`jp/subscription.py`).
-  - Casefold-safe streaming archive extraction (`jp/operations.py`).
-  - Atomic `iptables-restore --wait --noflush` / `ip6tables-restore` guest egress isolation (`templates/guest/guest-egress.sh`).
-  - Full PEM private-key armor detection (`RSA`/`EC`/`DSA`/`ENCRYPTED`/`OPENSSH`/`PGP`) in `scripts/package.py` & `scripts/scan-secrets.py`.
-  - Fail-closed `X-Relay-Peer` rate limiting, multi-slot `issue_key` tokens, and buffered prompt detection (`portal/*`).
-
----
-
-## Documentation Map
-
-| Topic | Guide |
-| --- | --- |
-| Fresh VPS install & prerequisites | [`docs/quickstart.md`](docs/quickstart.md) |
-| All 9 protocols & port table | [`docs/ports.md`](docs/ports.md) |
-| Architecture & request flow | [`docs/architecture.md`](docs/architecture.md) |
-| Client failover (`fallback` vs `url-test`) | [`docs/client-selection.md`](docs/client-selection.md) |
-| Updates, backups, cert renewal & rollback | [`docs/server-setup.md`](docs/server-setup.md) |
-| Metered guest portal & owner dashboard | [`docs/guest-portal.md`](docs/guest-portal.md) |
-| 2026-12 V6 Brutal & mobile failover summary | [`docs/v6-brutal-20261225.md`](docs/v6-brutal-20261225.md) |
-| 248-item security/algorithm remediation log | [`PPS_248_STATUS.md`](PPS_248_STATUS.md) |
-| Benchmarks & test scope | [`docs/evidence.md`](docs/evidence.md) |
+- **Zero old-client breakage**: Hysteria2 Brutal server negotiation (`ignore-client-bandwidth: false`) keeps clients without `up`/`down` on plain BBR automatically.
+- **2026-12 security hardening** ([`PPS_248_STATUS.md`](PPS_248_STATUS.md)): revoked-token `404` checks, `casefold()` streaming archive extraction, full PEM private-key armor detection (`RSA`/`EC`/`DSA`/`ENCRYPTED`/`OPENSSH`/`PGP`), fail-closed `X-Relay-Peer` rate limiting, and multi-slot `issue_key` tokens.
 
 ---
 
-[Protocol Handbook](docs/training/README.md) · [Pinned Dependencies](versions.lock.json) · [Security Policy](SECURITY.md) · [Third Party](THIRD_PARTY.md) · [MIT License](LICENSE)
+[Quickstart](docs/quickstart.md) · [Ports](docs/ports.md) · [Guest Portal](docs/guest-portal.md) · [V6/V7 Summary](docs/v6-brutal-20261225.md) · [Pinned Dependencies](versions.lock.json) · [Security](SECURITY.md) · [MIT License](LICENSE)
