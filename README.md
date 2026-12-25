@@ -1,5 +1,8 @@
 # Personal Proxy Setup
 
+> **Field Troubleshooting & Benchmarks (RFC-Style):** See [**wohuishuo/cn-campus-net-rfc**](https://github.com/wohuishuo/cn-campus-net-rfc) ([2026-12 V6 Upgrade Summary](docs/v6-brutal-20261225.md)).
+
+
 Run Mihomo on an Ubuntu VPS with Docker Compose. VLESS REALITY (TCP 443) and Hysteria2 (UDP 443) are enabled by default. Optional entries are AnyTLS, TUIC v5, Trojan, Shadowsocks (SS, TCP/UDP 8388), and VLESS over XHTTP, WebSocket or gRPC.
 
 Enabling all nine entries uses **seven public port numbers**: TCP 443, 8388, 8443, 9443, 10443, 11443 and 12443, plus UDP 443, 8388 and 8443. An earlier deployment also used Shadowsocks with ShadowTLS and gRPC over Hysteria2. [Port mappings and deployment notes](docs/ports.md)
