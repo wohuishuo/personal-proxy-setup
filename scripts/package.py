@@ -19,7 +19,7 @@ ALLOWED_EXT = {'.py', '.sh', '.md', '.json', '.yaml', '.yml', '.service', '.time
 ROOT_FILES = {'README.md', 'LICENSE', 'SECURITY.md', 'THIRD_PARTY.md', '.gitignore', '.gitattributes',
               'install.sh', 'requirements-docs.txt', 'compose.local.yaml', 'compose.prod.yaml',
               'compose.subscription.yaml', 'compose.bench.yaml', 'compose.failover.yaml', 'versions.lock.json',
-              'README.zh-CN.md', 'README.ru.md', 'requirements-portal.txt'}
+              'README.zh-CN.md', 'requirements-portal.txt'}
 
 
 def _load_scanner():

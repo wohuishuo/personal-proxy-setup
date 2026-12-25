@@ -58,7 +58,7 @@ def main():
     data = {str(i): p.read_text(encoding='utf-8') for i, p in enumerate(navigation)}
     search_json = json.dumps(data, ensure_ascii=False).replace('<', '\\u003c')
     def shell(output, heading, body, source=None):
-        language = {'README.md': 'en', 'README.zh-CN.md': 'zh-CN', 'README.ru.md': 'ru'}.get(source.name if source and source.parent == ROOT else '', 'zh-CN')
+        language = {'README.md': 'en', 'README.zh-CN.md': 'zh-CN'}.get(source.name if source and source.parent == ROOT else '', 'zh-CN')
         css = relative(output, OUT / 'docs/assets/site.css')
         js = relative(output, OUT / 'docs/assets/site.js')
         home = relative(output, OUT / 'index.html')
