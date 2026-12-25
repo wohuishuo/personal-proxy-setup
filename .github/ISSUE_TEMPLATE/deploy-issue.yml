@@ -1,0 +1,55 @@
+name: 部署 / 脚本问题 / Deploy or Script Issue
+description: 反馈 install.sh、Docker Compose、Caddy 证书、订阅发布或访客网站报错（请勿粘贴真实 IP、密钥或订阅链接）
+title: "[Deploy] 简要描述报错（例如：Caddy 签发证书失败）"
+labels: ["deploy"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提交前请**脱敏**：不要粘贴真实 VPS IP、域名、DNS API Key、密码、UUID、私钥或订阅 URL（可用 `198.51.100.x`、`2001:db8::x`、`example.com` 替换）。
+        Before posting, **redact** real VPS IPs, domains, DNS API tokens, passwords, UUIDs, private keys, and subscription URLs.
+
+  - type: input
+    id: step
+    attributes:
+      label: 1. 失败步骤 / Failing Step or Command
+      description: 哪条命令或哪个阶段出错（如 install.sh 预览 / 正式部署 / 订阅检查 / 访客门户）
+      placeholder: "例如：sudo bash install.sh --settings ... 在启动 subscription 容器时退出"
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: 2. 系统与版本 / OS & Versions
+      description: Ubuntu 版本、Docker/Compose 版本、仓库 commit 或 Release（如 v2.0.0）
+      placeholder: "例如：Ubuntu 24.04 amd64 / Docker 27.x / v2.0.0"
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 3. 脱敏报错日志 / Minimal Redacted Logs
+      description: 仅贴关键报错行，先删掉域名、IP、Token 和密钥
+      placeholder: |
+        贴出关键输出（已脱敏）：
+        ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 4. 预期行为与已尝试操作 / Expected Behavior & What You Tried
+      placeholder: "例如：已确认 443 TCP/UDP 放行且域名是 DNS-only，重跑仍报同样错误"
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: redaction
+    attributes:
+      label: 脱敏确认 / Privacy Check
+      options:
+        - label: 我已确认不包含真实 IP、域名、DNS 密钥、密码、UUID、私钥或订阅链接。 / I confirm no real IPs, domains, tokens, secrets, UUIDs, or subscription URLs are included.
+          required: true

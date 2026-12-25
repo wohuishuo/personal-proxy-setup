@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 校园网 / 客户端排障手册（中文） / RFC Handbook (ZH)
+    url: https://wohuishuo.github.io/cn-campus-net-rfc/
+    about: 下载慢、上传慢、超时、DNS 卡顿或手机断网，先查这里的症状表。
+  - name: Campus Wi-Fi & Client Troubleshooting (English)
+    url: https://wohuishuo.github.io/cn-campus-net-rfc/en/
+    about: Lookup table for slow downloads, timeouts, DNS stalls, and fallback configs.
+  - name: cn-campus-net-rfc Issues
+    url: https://github.com/wohuishuo/cn-campus-net-rfc/issues/new/choose
+    about: 提交校园网测速数据、丢包现象或 RFC 文档勘误。

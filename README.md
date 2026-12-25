@@ -1,23 +1,30 @@
-# Personal Proxy Setup
+# personal-proxy-setup
 
-[![RFC Index](https://img.shields.io/badge/RFC%20Handbook-wohuishuo.github.io-0f3057)](https://wohuishuo.github.io/cn-campus-net-rfc/)
-[![Security Audit](https://img.shields.io/badge/audit-ACL%20248%20remediated-2d7a47)](PPS_248_STATUS.md)
-[![Tests](https://img.shields.io/badge/tests-72%20run%20%7C%200%20failed-1d4e89)](ci/verify.yml)
-[![License](https://img.shields.io/badge/license-MIT-4b5563)](LICENSE)
+> **Deploy a pinned Mihomo proxy + HTTPS subscription server on an Ubuntu 24.04 VPS with Docker Compose.**  
+> **简体中文**: [README.zh-CN.md](README.zh-CN.md) · **Troubleshooting Docs**: [English RFC Site](https://wohuishuo.github.io/cn-campus-net-rfc/en/) · [中文排障站点](https://wohuishuo.github.io/cn-campus-net-rfc/) · [Submit an Issue](https://github.com/wohuishuo/personal-proxy-setup/issues/new/choose)
 
-**English** · [简体中文](README.zh-CN.md) · [RFC Troubleshooting Site](https://wohuishuo.github.io/cn-campus-net-rfc/)
+Default stack enables `VLESS REALITY` (TCP `443`) and `Hysteria2` (UDP `443`, backward-compatible Brutal), plus optional protocols (`AnyTLS`, `TUIC v5`, `Trojan`, `SS`, `XHTTP`, `WS`, `gRPC`), token-protected HTTPS subscriptions, and an optional metered guest-pass portal.
 
-Deploy a pinned **Mihomo** personal proxy stack on **Ubuntu 24.04** with **Docker Compose**, token-protected HTTPS subscriptions, atomic certificate/config rotation, and an optional **metered guest-pass portal** (isolated process, expiry + shared upload/download quota).
+---
 
-> **Hit campus Wi-Fi throttling, packet loss, DNS stalls, or gRPC timeouts?**  
-> Read our RFC-style field handbook with sanitized 2026-09~12 raw JSON datasets and `-race`-verified Go patches:  
-> **[https://wohuishuo.github.io/cn-campus-net-rfc/](https://wohuishuo.github.io/cn-campus-net-rfc/)** ([GitHub](https://github.com/wohuishuo/cn-campus-net-rfc))
+## Quick Lookup (What Do You Want to Do?)
+
+| Goal | Open | Notes |
+| --- | --- | --- |
+| Install on a fresh Ubuntu 24.04 VPS | [`docs/quickstart.md`](docs/quickstart.md) | 3-step setup, preview mode before changes |
+| Check protocols and firewall ports | [`docs/ports.md`](docs/ports.md) | Default 443 + 7 optional public ports |
+| Update, rotate certs, back up, or roll back | [`docs/server-setup.md`](docs/server-setup.md) | Atomic publish and rollback notes |
+| Set up temporary guest passes with quota | [`docs/guest-portal.md`](docs/guest-portal.md) | Isolated process, expiry + shared UL/DL cap |
+| Client slow, timing out, or offline on Wi-Fi | [CN-Campus-Net RFC (EN)](https://wohuishuo.github.io/cn-campus-net-rfc/en/) | Copy-paste fixes for Clash / Mihomo / FlClash |
+| Read 2026-12 campus Wi-Fi benchmarks | [`docs/v6-brutal-20261225.md`](docs/v6-brutal-20261225.md) | Before/after numbers and untested limits |
+| Review recent code & security fixes | [`PPS_248_STATUS.md`](PPS_248_STATUS.md) | Fix ledger (72 tests run, 0 failed, 5 skipped) |
+| Report a deploy bug or ask for help | [New Issue](https://github.com/wohuishuo/personal-proxy-setup/issues/new/choose) | Use the redacted issue form |
 
 ---
 
 ## Quick Start (3 Steps)
 
-1. Prepare a fresh **Ubuntu 24.04 amd64** VPS with Docker Engine, Compose, Git, Python 3.12, and OpenSSL. Point a **DNS-only** A record at the VPS and open TCP/UDP `443`.
+1. Prepare a fresh **Ubuntu 24.04 amd64** VPS with Docker Engine, Compose, Git, Python 3.12, and OpenSSL. Point a **DNS-only** A record to the VPS and open TCP/UDP `443`.
 2. Clone into `/opt/personal-proxy-setup` and fill in your domain + DNS credentials following [`docs/quickstart.md`](docs/quickstart.md).
 3. Preview the plan first, then apply and import the generated profile:
 
@@ -32,11 +39,11 @@ sudo bash install.sh --settings /var/lib/relay-lab/settings.json
 ```text
   [Desktop / Mobile Client]   (Clash Verge · FlClash · Clash Mi)
      │
-     ├─ CN / LAN / Portal ──► DIRECT (104 zero-download rules · IP-DoH)
+     ├─ CN / LAN / Portal ──► DIRECT (104 embedded CN rules · IP-DoH)
      │
-     └─ Foreign Traffic ────► Tiered fallback (NOT url-test)
+     └─ Foreign Traffic ────► Tiered fallback (not url-test)
                                 ├─ Tier 1 (QUIC): JP-HY2 (Brutal) ─► JP-TUIC (bbr_meta_v1)
-                                └─ Tier 2 (TCP):  AnyTLS ─► Trojan ─► SS ─► gRPC (pool2+ping15)
+                                └─ Tier 2 (TCP):  AnyTLS ─► Trojan ─► SS ─► gRPC (pool 2, ping 15)
                                           │
                                           ▼
   [Ubuntu 24.04 VPS · Docker Compose]
@@ -49,8 +56,19 @@ sudo bash install.sh --settings /var/lib/relay-lab/settings.json
            └── atomic iptables-restore / ip6tables-restore egress isolation + shared quota
 ```
 
-- **Zero old-client breakage**: Hysteria2 Brutal server negotiation (`ignore-client-bandwidth: false`) keeps clients without `up`/`down` on plain BBR automatically.
-- **2026-12 security hardening** ([`PPS_248_STATUS.md`](PPS_248_STATUS.md)): revoked-token `404` checks, `casefold()` streaming archive extraction, full PEM private-key armor detection (`RSA`/`EC`/`DSA`/`ENCRYPTED`/`OPENSSH`/`PGP`), fail-closed `X-Relay-Peer` rate limiting, and multi-slot `issue_key` tokens.
+- **Backward-compatible Brutal**: server setting `ignore-client-bandwidth: false` keeps old clients without `up`/`down` on plain BBR automatically.
+- **2026-12 fixes** ([`PPS_248_STATUS.md`](PPS_248_STATUS.md)): revoked-token `404` checks, `casefold()` streaming archive extraction, full PEM private-key header checks (`RSA`/`EC`/`DSA`/`ENCRYPTED`/`OPENSSH`/`PGP`), fail-closed `X-Relay-Peer` rate limiting, and multi-slot `issue_key` tokens.
+
+---
+
+## How to Submit an Issue
+
+1. Open **[New Issue](https://github.com/wohuishuo/personal-proxy-setup/issues/new/choose)** and choose:
+   - **Deploy / Script Issue**: install errors, Docker/Caddy failures, certificate rotation, or guest-portal bugs
+   - **Docs / Errata**: outdated commands, wrong port mappings, or clarification requests
+2. For slow speed, timeouts, or campus Wi-Fi routing issues (not server install bugs), check the [CN-Campus-Net RFC handbook](https://wohuishuo.github.io/cn-campus-net-rfc/en/) first or open an issue there.
+3. You can also copy the template from the pinned issue on the [Issues tab](https://github.com/wohuishuo/personal-proxy-setup/issues).
+4. **Redact before posting**: never paste real VPS/campus IPs, domains, DNS API tokens, passwords, UUIDs, private keys, or subscription URLs. Replace them with `198.51.100.x`, `2001:db8::x`, and `example.com`.
 
 ---
 

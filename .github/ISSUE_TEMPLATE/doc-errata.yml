@@ -1,0 +1,30 @@
+name: 文档纠错 / Doc Errata
+description: 指出 README 或 docs/ 中的过期命令、错误端口说明或需要补充的内容
+title: "[Docs] 文件名: 简要说明问题"
+labels: ["documentation"]
+body:
+  - type: input
+    id: location
+    attributes:
+      label: 文档位置 / File & Section
+      placeholder: "例如：docs/quickstart.md 第 2 步"
+    validations:
+      required: true
+
+  - type: textarea
+    id: detail
+    attributes:
+      label: 问题描述与建议修改 / Issue & Suggested Fix
+      placeholder: |
+        当前内容：...
+        建议改为：...
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: redaction
+    attributes:
+      label: 脱敏确认 / Privacy Check
+      options:
+        - label: 已确认不包含真实 IP、域名、密钥、UUID 或订阅链接。 / No real IPs, domains, secrets, UUIDs, or subscription URLs included.
+          required: true

@@ -1,17 +1,24 @@
-# Personal Proxy Setup · 一键自建代理与订阅服务
+# personal-proxy-setup
 
-[![RFC 索引站](https://img.shields.io/badge/RFC%20排障手册-wohuishuo.github.io-0f3057)](https://wohuishuo.github.io/cn-campus-net-rfc/)
-[![安全审计](https://img.shields.io/badge/audit-ACL%20248%20已加固-2d7a47)](PPS_248_STATUS.md)
-[![测试](https://img.shields.io/badge/tests-72%20run%20%7C%200%20failed-1d4e89)](ci/verify.yml)
-[![License](https://img.shields.io/badge/license-MIT-4b5563)](LICENSE)
+> **在 Ubuntu 24.04 VPS 上用 Docker Compose 部署固定版本 Mihomo 代理与 HTTPS 订阅服务。**  
+> **English**: [README.md](README.md) · **排障手册**: [中文网页版](https://wohuishuo.github.io/cn-campus-net-rfc/) · [English Site](https://wohuishuo.github.io/cn-campus-net-rfc/en/) · [提交 Issue](https://github.com/wohuishuo/personal-proxy-setup/issues/new/choose)
 
-[English](README.md) · **简体中文** · [**RFC 排障索引站（深色模式）**](https://wohuishuo.github.io/cn-campus-net-rfc/)
+默认启用 `VLESS REALITY`（TCP `443`）与 `Hysteria2`（UDP `443`，向后兼容 Brutal），支持按需开启其余 7 种协议（`AnyTLS`、`TUIC v5`、`Trojan`、`SS`、`XHTTP`、`WS`、`gRPC`）、Token 保护 HTTPS 订阅，以及可选的**独立隔离访客临时通行证网站**（按到期时间与上下行总额度计费）。
 
-用 **Docker Compose + 固定版本 Mihomo** 在 **Ubuntu 24.04 VPS** 上部署个人跨境代理与 Token 保护订阅服务。默认启用 `VLESS REALITY` 与 `Hysteria2`，支持按需开启其余 7 种协议及**独立隔离的访客临时通行证网站**（按到期时间与上下行总额度计费）。
+---
 
-> **遇到校园网 / Clash 限速、丢包、断流、DNS 卡顿或 gRPC 连环超时？**  
-> 查看配套的 RFC 风格排障与实测档案（含 2026-09~12 脱敏 JSON 与 Linux `-race` 通过补丁）：  
-> **[https://wohuishuo.github.io/cn-campus-net-rfc/](https://wohuishuo.github.io/cn-campus-net-rfc/)**（[GitHub 仓库](https://github.com/wohuishuo/cn-campus-net-rfc)）
+## 我想做什么？（直接点对应入口）
+
+| 需求 | 文档入口 | 说明 |
+| --- | --- | --- |
+| 在新 Ubuntu 24.04 VPS 上安装 | [`docs/quickstart.md`](docs/quickstart.md) | 3 步部署，默认先预览不改系统 |
+| 查看协议列表与防火墙端口 | [`docs/ports.md`](docs/ports.md) | 默认 `443` + 可选 7 个公网端口 |
+| 更新、备份、证书续期与回滚 | [`docs/server-setup.md`](docs/server-setup.md) | 暂存预检与原子切换说明 |
+| 开通访客临时通行证（限时限流） | [`docs/guest-portal.md`](docs/guest-portal.md) | 独立进程、出口隔离与共享额度 |
+| 校园网 / Clash 慢、卡、超时、没网 | [CN-Campus-Net RFC](https://wohuishuo.github.io/cn-campus-net-rfc/) | 按症状查原因和可直接复制的配置 |
+| 查看 2026-12 实测对比与未测项 | [`docs/v6-brutal-20261225.md`](docs/v6-brutal-20261225.md) | Hysteria2 Brutal、TUIC `bbr_meta_v1`、手机 6 节点 |
+| 查看代码审查与修复记录 | [`PPS_248_STATUS.md`](PPS_248_STATUS.md) | 72 项测试运行，0 失败，5 跳过 |
+| 部署报错或文档有误 | [新建 Issue](https://github.com/wohuishuo/personal-proxy-setup/issues/new/choose) | 按脱敏表单提交 |
 
 ---
 
@@ -27,7 +34,7 @@ sudo bash install.sh --settings /var/lib/relay-lab/settings.json
 
 ---
 
-## 2026-12 变更与实测摘要
+## 2026-12 变更摘要
 
 ### 实测性能与可用性改动（详见 [`docs/v6-brutal-20261225.md`](docs/v6-brutal-20261225.md)）
 - **Hysteria2 Brutal 向后兼容**：旧客户端保持 BBR；新客户端 `150/180 Mbps`（桌面）下 3 轮 p50 单流 `8 MiB` 下载 `34.06 Mbps`（较旧 BBR 有效吞吐 `3.77 Mbps` 高 `9.0×`），8 并发峰值 `59.06 Mbps`，单流上传 `88.02 Mbps`（峰 `101.32 Mbps`）。
@@ -43,18 +50,14 @@ sudo bash install.sh --settings /var/lib/relay-lab/settings.json
 
 ---
 
-## 文档导航
+## 怎么提交 Issue
 
-| 我想做什么 | 入口 |
-| --- | --- |
-| 一键安装到新 VPS | [`docs/quickstart.md`](docs/quickstart.md) |
-| 查看 9 种协议与端口表 | [`docs/ports.md`](docs/ports.md) |
-| 系统架构与流量路径 | [`docs/architecture.md`](docs/architecture.md) |
-| 客户端自动故障转移策略 | [`docs/client-selection.md`](docs/client-selection.md) |
-| 更新、备份、证书续期与回滚 | [`docs/server-setup.md`](docs/server-setup.md) |
-| 访客临时通行证网站与管理台 | [`docs/guest-portal.md`](docs/guest-portal.md) |
-| 248 项代码审计修复台账 | [`PPS_248_STATUS.md`](PPS_248_STATUS.md) |
-| 测试证据与边界说明 | [`docs/evidence.md`](docs/evidence.md) |
+1. 打开 **[新建 Issue 页面](https://github.com/wohuishuo/personal-proxy-setup/issues/new/choose)**，选择对应表单：
+   - **部署 / 脚本问题**：`install.sh`、Docker Compose、Caddy 证书、订阅发布或访客网站报错
+   - **文档纠错**：命令过期、端口说明错误或需要补充说明
+2. 如果是校园网速度慢、丢包、超时或客户端分流问题（不是部署脚本本身报错），建议先看 [CN-Campus-Net RFC 排障手册](https://wohuishuo.github.io/cn-campus-net-rfc/) 或在那边提 Issue。
+3. 也可以照着 [Issues 列表](https://github.com/wohuishuo/personal-proxy-setup/issues) 里的置顶模板 Issue 复制填写。
+4. **提交前一定脱敏**：不要粘贴真实服务器/校园网 IP、域名、DNS API Key、密码、UUID、私钥或订阅链接；统一用 `198.51.100.x`、`2001:db8::x`、`example.com` 代替。
 
 ---
 
