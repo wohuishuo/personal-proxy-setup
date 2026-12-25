@@ -8,7 +8,7 @@ permissions:
   contents: read
 concurrency:
   group: verify-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   verify:
     runs-on: ubuntu-24.04
@@ -23,8 +23,8 @@ jobs:
       - name: Scan source and validate syntax
         run: |
           python scripts/scan-secrets.py
-          python -m compileall -q jp scripts tests lab
-          bash -n install.sh scripts/healthcheck.sh scripts/check-host.sh
+          python -m compileall -q jp portal scripts tests lab
+          bash -n install.sh scripts/healthcheck.sh scripts/check-host.sh templates/guest/guest-egress.sh
       - name: Install hash-verified upstream test tools
         run: python scripts/manage.py install-tools --directory "$RUNNER_TEMP/relay-tools"
       - name: Component tests including real Docker and encrypted backup
@@ -43,7 +43,7 @@ jobs:
           python -m pip install --require-hashes -r requirements-docs.txt
           python scripts/build-docs.py
       - name: Upload sanitized evidence and reading site
-        if: always()
+        if: success()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: relay-lab-verification

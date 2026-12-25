@@ -89,17 +89,55 @@ def maintenance_result(action):
     return outcomes.get(row.get("result"), ("warning", "没有收到确定结果", "请先读取服务器状态再重试。"))
 
 
+MAX_ISSUE_KEYS = 16
+
+
+def allocate_issue_key(session):
+    """Allocate a fresh per-form unique issue_key while keeping recent open-tab keys valid."""
+    keys = list(session.get("issue_keys") or [])
+    legacy = session.get("issue_key")
+    if isinstance(legacy, str) and legacy and legacy not in keys:
+        keys.append(legacy)
+    new_key = uuid.uuid4().hex
+    keys.append(new_key)
+    keys = keys[-MAX_ISSUE_KEYS:]
+    session["issue_keys"] = keys
+    session["issue_key"] = new_key
+    return new_key
+
+
+def consume_issue_key(session, submitted):
+    """Consume only the submitted issue_key token; never invalidate other open tabs' keys."""
+    if not isinstance(submitted, str) or not submitted:
+        return None
+    keys = list(session.get("issue_keys") or [])
+    legacy = session.get("issue_key")
+    if isinstance(legacy, str) and legacy and legacy not in keys:
+        keys.append(legacy)
+    if submitted not in keys:
+        return None
+    keys.remove(submitted)
+    session["issue_keys"] = keys
+    if legacy == submitted:
+        session.pop("issue_key", None)
+    try:
+        return uuid.UUID(submitted)
+    except ValueError:
+        return None
+
+
 def issue(request):
     if not request.user.has_perm("portal.change_pass"):
         raise PermissionDenied
     plan = get_object_or_404(Plan, pk=request.POST.get("plan"), offered=True)
-    key = request.session.pop("issue_key", None)
-    if key and request.POST.get("issue_key") == key:
+    grant_id = consume_issue_key(request.session, request.POST.get("issue_key"))
+    if grant_id is not None:
         with transaction.atomic():
-            grant, _ = Pass.objects.get_or_create(pk=uuid.UUID(key), defaults=plan.terms())
+            grant, _ = Pass.objects.get_or_create(pk=grant_id, defaults=plan.terms())
             Pass.approve(Pass.objects.filter(pk=grant.pk))
         messages.success(request, "通行证已签发。可在下方复制订阅链接。")
         return redirect(reverse("admin:portal_pass_change", args=[grant.pk]))
+    messages.warning(request, "该签发令牌已使用或已失效，请刷新页面后重试。")
     return redirect("owner")
 
 
@@ -153,7 +191,7 @@ def owner(request):
     return render(request, "portal/owner.html", {
         **admin.site.each_context(request), "title": "节点运维", "feedback": feedback,
         "probe": bool(private_file), "private_admin": private_admin, "local": settings.LOCAL,
-        "issue_key": request.session.setdefault("issue_key", uuid.uuid4().hex),
+        "issue_key": allocate_issue_key(request.session),
         "plans": Plan.objects.filter(offered=True).order_by("price", "pk"),
         "console": settings.CONFIG.get("owner_console_url"), "public_guest": public_guest,
     })

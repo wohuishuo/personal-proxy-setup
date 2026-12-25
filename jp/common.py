@@ -24,6 +24,12 @@ def write_private(path, data):
             os.fsync(f.fileno())
         os.chmod(name, 0o600)
         os.replace(name, path)
+        if os.name != 'nt':
+            dir_fd = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(dir_fd)
+            finally:
+                os.close(dir_fd)
     finally:
         if os.path.exists(name):
             os.unlink(name)
@@ -78,26 +84,26 @@ def private_directory(path):
 def state_lock(state):
     """OS-held advisory lock survives crashes without a stale lock condition."""
     state = private_directory(state)
-    with open(state / '.operation.lock', 'a+b') as lock:
-        lock.seek(0)
-        if os.fstat(lock.fileno()).st_size == 0:
-            lock.write(b'0')
-            lock.flush()
-        lock.seek(0)
+    lock_path = state / '.operation.lock'
+    fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
         try:
             if os.name == 'nt':
                 import msvcrt
-                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl
-                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             raise RuntimeError('Another operation is using this state directory') from None
         try:
             yield
         finally:
             if os.name == 'nt':
-                lock.seek(0)
-                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+                os.lseek(fd, 0, os.SEEK_SET)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
             else:
-                fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+                fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)

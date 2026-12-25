@@ -1,6 +1,7 @@
 [Unit]
 Description=Limit the independent guest user to web traffic
 After=ufw.service docker.service
+PartOf=ufw.service
 Before=relay-guest.service
 [Service]
 Type=oneshot

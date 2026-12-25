@@ -9,6 +9,23 @@ from urllib.parse import parse_qs, urlsplit
 
 BLOCK = os.urandom(65536)
 MAX_BYTES = 16 * 1024 * 1024
+_DIGEST_CACHE = {}
+_DIGEST_LOCK = threading.Lock()
+
+
+def payload_sha256(length):
+    with _DIGEST_LOCK:
+        cached = _DIGEST_CACHE.get(length)
+        if cached is not None:
+            return cached
+    digest = hashlib.sha256()
+    for block in chunks(length):
+        digest.update(block)
+    value = digest.hexdigest()
+    with _DIGEST_LOCK:
+        if len(_DIGEST_CACHE) < 64:
+            _DIGEST_CACHE[length] = value
+    return value
 
 
 def chunks(length):
@@ -18,6 +35,7 @@ def chunks(length):
 
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = 'HTTP/1.1'
+    disable_nagle_algorithm = True
 
     def send_body(self, body, status=200):
         self.send_response(status)
@@ -41,12 +59,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except (ValueError, KeyError):
             self.send_body(b'invalid size', 400)
             return
-        digest = hashlib.sha256()
-        for block in chunks(count):
-            digest.update(block)
+        digest_hex = payload_sha256(count)
         self.send_response(200)
         self.send_header('Content-Length', str(count))
-        self.send_header('X-Payload-SHA256', digest.hexdigest())
+        self.send_header('X-Payload-SHA256', digest_hex)
         self.send_header('Cache-Control', 'no-store')
         self.end_headers()
         try:
@@ -69,6 +85,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         while remaining:
             block = self.rfile.read(min(65536, remaining))
             if not block:
+                self.close_connection = True
                 return
             digest.update(block)
             remaining -= len(block)
@@ -83,7 +100,7 @@ if __name__ == '__main__':
     tls = http.server.ThreadingHTTPServer(('0.0.0.0', 18444), Handler)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_3
-    context.set_alpn_protocols(['h2', 'http/1.1'])
+    context.set_alpn_protocols(['http/1.1'])
     context.load_cert_chain('/certs/server.crt', '/certs/server.key')
     tls.socket = context.wrap_socket(tls.socket, server_side=True)
     threading.Thread(target=tls.serve_forever, daemon=True).start()

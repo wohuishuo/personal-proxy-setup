@@ -3,21 +3,29 @@ import os
 import platform
 from pathlib import Path
 from .common import ROOT, read_json, run, write_private
-from .config import example_secrets, server_config, validate_host, validate_state, PORTS
+from urllib.parse import urlsplit
+from .config import example_secrets, server_config, validate_host, validate_protocols, validate_state, PORTS
+
+
+def _split_host(endpoint):
+    parsed = urlsplit('//' + endpoint)
+    return (parsed.hostname or endpoint.rsplit(':', 1)[0]).rstrip('.').lower()
 
 
 def plan(settings, state):
     state = validate_state(state, ROOT)
     if (state / 'active.json').exists() or (state / 'releases').exists():
         raise ValueError('Existing deployment detected; use the release workflow instead')
+    protocols = validate_protocols(settings['protocols'])
     validate_host(settings['server'])
-    server_config(settings['protocols'], example_secrets(), settings['domain'],
+    server_config(protocols, example_secrets(), settings['domain'],
                   settings['reality_dest'], settings['reality_sni'])
-    for value in (settings['server'], settings['domain'], settings['reality_sni'], settings['reality_dest'].split(':')[0]):
+    for raw in (settings['server'], settings['domain'], settings['reality_sni'], _split_host(settings['reality_dest'])):
+        value = raw.rstrip('.').lower()
         if value in ('example.com', 'example.org') or value.endswith(('.example.com', '.example.org')):
             raise ValueError('Replace example hosts before planning installation')
-    return {'mode': 'plan-only', 'protocols': settings['protocols'],
-            'inbound': [{'protocol': transport, 'port': PORTS[p][0]} for p in settings['protocols'] for transport in PORTS[p][2]],
+    return {'mode': 'plan-only', 'protocols': protocols,
+            'inbound': [{'protocol': transport, 'port': PORTS[p][0]} for p in protocols for transport in PORTS[p][2]],
             'steps': ['check fresh Ubuntu host and Docker', 'pull pinned images', 'install hash-verified tools',
                       'ACME staging', 'ACME production', 'prepare private release', 'validate and deploy',
                       'export private client', 'enable certificate renewal timer'],
@@ -65,9 +73,10 @@ def install_steps(settings, state, email, credentials):
     install_pair(state, cert, key, settings['domain'])
     from .operations import prepare, deploy
     from .bundle import bundle
+    protocols = validate_protocols(settings['protocols'])
     release_id = prepare(state, settings)
     deploy(state, release_id)
-    clients = {p: read_json(state / 'releases' / release_id / 'clients' / (p + '.yaml')) for p in settings['protocols']}
+    clients = {p: read_json(state / 'releases' / release_id / 'clients' / (p + '.yaml')) for p in protocols}
     write_private(state / 'client.yaml', bundle(clients))
     write_private(state / 'renewal.json', {'domain': settings['domain'], 'email': email,
                                          'credentials': str(credentials), 'lego': tools_dir + '/lego'})

@@ -17,25 +17,26 @@ def main():
     p.add_argument('--domain')
     p.add_argument('--port', type=int, default=2087)
     p.add_argument('--bind', default='127.0.0.1')
+    p.add_argument('--ca', type=Path)
     p.add_argument('--public', action='store_true')
     args = p.parse_args()
     with state_lock(args.state):
         if args.command == 'prepare':
             if not args.client or not args.domain:
                 raise ValueError('prepare requires --client and --domain')
-            prepare(args.state, args.client, args.domain, port=args.port, bind=args.bind)
+            prepare(args.state, args.client, args.domain, port=args.port, bind=args.bind, ca=args.ca)
         elif args.command == 'deploy':
-            deploy(args.state)
+            deploy(args.state, ca=args.ca)
         elif args.command == 'check':
-            check(args.state, public=args.public)
+            check(args.state, ca=args.ca, public=args.public)
         elif args.command == 'refresh-cert':
-            refresh_certificate(args.state)
+            refresh_certificate(args.state, ca=args.ca)
         elif args.command == 'rotate':
-            rotate(args.state)
+            rotate(args.state, ca=args.ca)
         elif args.command == 'publish':
             if not args.client:
                 raise ValueError('publish requires --client')
-            publish(args.state, args.client)
+            publish(args.state, args.client, ca=args.ca)
         else:
             stop(args.state)
     print('Subscription operation completed; credential-bearing URL remains in private url.txt')

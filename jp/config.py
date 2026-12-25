@@ -28,7 +28,7 @@ def validate_protocols(items):
 
 
 def validate_image(value):
-    if not re.fullmatch(r'(?:docker.io/)?metacubex/mihomo@sha256:[0-9a-f]{64}', value):
+    if not re.fullmatch(r'(?:docker\.io/)?metacubex/mihomo@sha256:[0-9a-f]{64}', value):
         raise ValueError('Mihomo image must be the upstream repository pinned by SHA256 digest')
     return value
 
@@ -68,6 +68,8 @@ def server_config(protocols, secret, domain, reality_dest, reality_sni, *, local
         raise ValueError('REALITY destination must be hostname:port')
     host, port = reality_dest.rsplit(':', 1)
     validate_domain(host)
+    if host.lower() == domain.lower():
+        raise ValueError('REALITY destination must not point back to the proxy domain')
     if not 1 <= int(port) <= 65535:
         raise ValueError('Invalid REALITY destination port')
     cert = {'certificate': '/certs/server.crt', 'private-key': '/certs/server.key'}

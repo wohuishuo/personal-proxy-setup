@@ -15,11 +15,46 @@ from .common import ROOT, image, private_directory, read_json, run, write_privat
 from .config import PORTS, client_config, port_bindings, server_config, validate_domain, validate_host, validate_image, validate_protocols, validate_state
 
 
-def activate(state, release, perform):
+_WIN_RESERVED = frozenset(
+    {'CON', 'PRN', 'AUX', 'NUL'} | {f'COM{i}' for i in range(1, 10)} | {f'LPT{i}' for i in range(1, 10)}
+)
+
+
+def activate(state, release, perform, *, rollback=False):
     path = Path(state) / 'active.json'
     old = read_json(path) if path.exists() else {'current': None, 'previous': None}
+    current_before = old.get('current')
+    previous_before = old.get('previous')
     perform()
-    write_private(path, {'current': release, 'previous': old['current']})
+    if release == current_before:
+        new_previous = previous_before
+    elif rollback:
+        new_previous = None
+    else:
+        new_previous = current_before
+    write_private(path, {'current': release, 'previous': new_previous})
+
+
+def _validate_archive_member(m, seen_folded):
+    p = PurePosixPath(m.name)
+    if (
+        not p.parts
+        or p.is_absolute()
+        or '..' in p.parts
+        or '\\' in m.name
+        or ':' in m.name
+        or p.as_posix() != m.name
+        or any(part.split('.')[0].upper() in _WIN_RESERVED for part in p.parts)
+    ):
+        raise ValueError('Unsafe archive path')
+    folded = p.as_posix().casefold()
+    if folded in seen_folded:
+        raise ValueError('Duplicate or case-colliding archive path')
+    if not (m.isfile() or m.isdir()):
+        raise ValueError('Archive links and special files are prohibited')
+    if m.size < 0 or m.size > 64 * 1024 * 1024:
+        raise ValueError('Backup member exceeds safety limit')
+    return folded
 
 
 def extract_safe(stream, target):
@@ -27,19 +62,16 @@ def extract_safe(stream, target):
     if target.exists():
         raise ValueError('Restore target must not exist')
     with tarfile.open(fileobj=stream, mode='r:*') as archive:
-        members = archive.getmembers()
+        members = []
         total = 0
-        names = set()
-        for m in members:
-            p = PurePosixPath(m.name)
-            if p.is_absolute() or '..' in p.parts or '\\' in m.name or ':' in m.name or m.name in names:
-                raise ValueError('Unsafe archive path')
-            if not (m.isfile() or m.isdir()):
-                raise ValueError('Archive links and special files are prohibited')
-            names.add(m.name)
+        seen_folded = set()
+        for m in archive:
+            folded = _validate_archive_member(m, seen_folded)
+            seen_folded.add(folded)
             total += m.size
-            if total > 256 * 1024 * 1024 or len(names) > 10000:
+            if total > 256 * 1024 * 1024 or len(seen_folded) > 10000:
                 raise ValueError('Backup exceeds restore safety limit')
+            members.append(m)
         private_directory(target)
         try:
             archive.extractall(target, members=members, filter='data')
@@ -75,19 +107,32 @@ def prepare(state, settings, *, prior=None, core_image=None):
     if prior in revoked:
         raise ValueError('Cannot reuse secrets from a revoked release')
     secret = read_json(release_path(state, prior) / 'secrets.json') if prior else generate_secrets(core_image)
+    secret_sha256 = hashlib.sha256(json.dumps(secret, sort_keys=True).encode('utf-8')).hexdigest()
     name = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ-') + uuid.uuid4().hex[:8]
-    dest = state / 'releases' / name
-    dest.mkdir(parents=True, mode=0o700)
-    write_private(dest / 'secrets.json', secret)
-    write_private(dest / 'settings.json', settings)
-    write_private(dest / 'manifest.json', {'release': name, 'image': core_image, 'schema': 1, 'protocols': protocols})
-    write_private(dest / 'runtime/server.yaml', server_config(protocols, secret, settings['domain'], settings['reality_dest'], settings['reality_sni']))
-    write_private(dest / 'runtime/listeners.expected', ''.join(f'{transport} {PORTS[p][1]:04X}\n' for p in protocols for transport in PORTS[p][2]))
-    write_private(dest / 'runtime/healthcheck.sh', (ROOT / 'scripts/healthcheck.sh').read_text(encoding='utf-8'))
-    write_private(dest / 'ports.json', {'services': {'mihomo': {'ports': port_bindings(protocols)}}})
-    for p in protocols:
-        write_private(dest / 'clients' / (p + '.yaml'), client_config(p, secret, settings['server'], settings['domain'], settings['reality_sni']))
-    secure_runtime(dest)
+    releases_dir = state / 'releases'
+    releases_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    dest = releases_dir / name
+    stage = Path(tempfile.mkdtemp(prefix='.prepare-', dir=releases_dir))
+    try:
+        manifest = {'release': name, 'image': core_image, 'schema': 1, 'protocols': protocols,
+                    'secret_sha256': secret_sha256}
+        if prior:
+            manifest['prior'] = prior
+        write_private(stage / 'secrets.json', secret)
+        write_private(stage / 'settings.json', settings)
+        write_private(stage / 'manifest.json', manifest)
+        write_private(stage / 'runtime/server.yaml', server_config(protocols, secret, settings['domain'], settings['reality_dest'], settings['reality_sni']))
+        write_private(stage / 'runtime/listeners.expected', ''.join(f'{transport} {PORTS[p][1]:04X}\n' for p in protocols for transport in PORTS[p][2]))
+        write_private(stage / 'runtime/healthcheck.sh', (ROOT / 'scripts/healthcheck.sh').read_text(encoding='utf-8'))
+        write_private(stage / 'ports.json', {'services': {'mihomo': {'ports': port_bindings(protocols)}}})
+        for p in protocols:
+            write_private(stage / 'clients' / (p + '.yaml'), client_config(p, secret, settings['server'], settings['domain'], settings['reality_sni']))
+        secure_runtime(stage)
+        os.replace(stage, dest)
+    except Exception:
+        if stage.exists():
+            shutil.rmtree(stage, ignore_errors=True)
+        raise
     return name
 
 
@@ -123,6 +168,33 @@ def validate_release(state, release):
     run(args + ['run', '--rm', '--no-deps', '-T', 'mihomo', '-t', '-d', '/tmp/check', '-f', '/config/server.yaml'], env=env)
 
 
+def _compose_services_healthy(output):
+    text = (output or '').strip()
+    if not text:
+        return False
+    records = []
+    if text.startswith('['):
+        parsed = json.loads(text)
+        records = parsed if isinstance(parsed, list) else [parsed]
+    else:
+        for line in text.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            records.append(json.loads(line))
+    if not records:
+        return False
+    for rec in records:
+        if not isinstance(rec, dict):
+            return False
+        if str(rec.get('State', '')).lower() != 'running':
+            return False
+        health = str(rec.get('Health', '')).lower()
+        if health and health != 'healthy':
+            return False
+    return True
+
+
 def deploy(state, release, *, rollback=False):
     state = Path(state)
     if os.name == 'nt':
@@ -130,6 +202,14 @@ def deploy(state, release, *, rollback=False):
     revoked = read_json(state / 'revoked-releases.json') if (state / 'revoked-releases.json').exists() else []
     if release in revoked:
         raise ValueError('This release has revoked credentials and cannot be deployed')
+    manifest_file = state / 'releases' / release / 'manifest.json'
+    if manifest_file.exists():
+        manifest = read_json(manifest_file)
+        if manifest.get('prior') in revoked:
+            raise ValueError('This release inherited credentials from a revoked release')
+        revoked_secrets = read_json(state / 'revoked-secrets.json') if (state / 'revoked-secrets.json').exists() else []
+        if manifest.get('secret_sha256') and manifest['secret_sha256'] in revoked_secrets:
+            raise ValueError('This release uses a revoked secret fingerprint')
     validate_release(state, release)
     active_before = read_json(state / 'active.json') if (state / 'active.json').exists() else {}
     restore_release = active_before.get('current')
@@ -140,7 +220,7 @@ def deploy(state, release, *, rollback=False):
             env=environment, timeout=120)
         # Container health is not external TCP/UDP acceptance.
         status = run(command + ['ps', '--format', 'json'], env=environment).stdout
-        if 'unhealthy' in status or 'running' not in status.lower():
+        if not _compose_services_healthy(status):
             raise RuntimeError('Container did not become healthy')
 
     def perform():
@@ -150,6 +230,7 @@ def deploy(state, release, *, rollback=False):
             failure = {'release': release, 'at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
                        'recovery': 'not_attempted'}
             try:
+                run(args + ['stop'], env=env, check=False)
                 if restore_release and restore_release != release and restore_release not in revoked:
                     # active.previous is older than the deployment we are replacing.
                     validate_release(state, restore_release)
@@ -157,15 +238,15 @@ def deploy(state, release, *, rollback=False):
                     start_checked(old_args, old_env)
                     failure.update(recovery='restored', restored_release=restore_release)
                 else:
-                    run(args + ['stop'], env=env)
                     failure['recovery'] = 'stopped'
             except Exception:
+                run(args + ['stop'], env=env, check=False)
                 failure['recovery'] = 'failed'
             write_private(state / 'failed-deployment.json', failure)
             if failure['recovery'] == 'failed':
                 raise RuntimeError('Deployment and recovery failed; use the independent recovery channel') from None
             raise RuntimeError('Deployment failed; recovery outcome recorded in failed-deployment.json') from None
-    activate(state, release, perform)
+    activate(state, release, perform, rollback=rollback)
     write_private(state / 'acceptance-pending.json', {'release': release, 'status': 'awaiting real client TCP/UDP, restart and firewall checks'})
 
 
@@ -194,6 +275,8 @@ def backup(state, recipient, output, age):
                 continue
             paths = [source] + list(source.rglob('*')) if source.is_dir() else [source]
             for p in paths:
+                if p.name == '.operation.lock' or p.name.startswith('.write-'):
+                    continue
                 if p.is_symlink():
                     raise ValueError('Backup refuses symlinks')
                 if p.is_file() and p.stat().st_size > 16 * 1024 * 1024:
@@ -202,17 +285,29 @@ def backup(state, recipient, output, age):
                     total_bytes += p.stat().st_size
                     if total_bytes > 64 * 1024 * 1024:
                         raise ValueError('Uncompressed configuration backup exceeds 64 MiB')
-            tar.add(source, arcname=name)
+            tar.add(source, arcname=name, filter=lambda ti: None if (
+                PurePosixPath(ti.name).name == '.operation.lock'
+                or PurePosixPath(ti.name).name.startswith('.write-')
+            ) else ti)
     if stream.tell() > 256 * 1024 * 1024:
         raise ValueError('Backup too large')
     output.parent.mkdir(parents=True, exist_ok=True)
-    # age refuses to overwrite existing output and handles all cryptography.
-    r = subprocess.run([str(age), '-r', recipient, '-o', str(output)], input=stream.getvalue(), capture_output=True, timeout=120)
-    if r.returncode:
-        if output.exists():
-            output.unlink()
-        raise RuntimeError('age encryption failed; output suppressed')
-    os.chmod(output, 0o600)
+    # age refuses to overwrite existing output; write into a private temp directory then atomically replace.
+    tmp_dir = tempfile.mkdtemp(prefix='.backup-', dir=output.parent)
+    if os.name != 'nt':
+        os.chmod(tmp_dir, 0o700)
+    tmp_path = Path(tmp_dir) / 'backup.age'
+    try:
+        try:
+            r = subprocess.run([str(age), '-r', recipient, '-o', str(tmp_path)], input=stream.getvalue(), capture_output=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError('age encryption timed out; no backup written') from None
+        if r.returncode:
+            raise RuntimeError('age encryption failed; output suppressed')
+        os.chmod(tmp_path, 0o600)
+        os.replace(tmp_path, output)
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
     return hashlib.sha256(output.read_bytes()).hexdigest()
 
 
@@ -224,15 +319,20 @@ def restore(backup_path, identity, target, age):
     if r.returncode:
         raise RuntimeError('age decryption failed; no restore performed')
     extract_safe(io.BytesIO(r.stdout), target)
-    if (target / 'subscription').exists():
-        from .subscription import runtime_permissions
-        runtime_permissions(target)
-    # Windows ACLs and Linux runtime ownership must be re-established on the destination.
-    for release in (target / 'releases').glob('*') if (target / 'releases').exists() else []:
-        secure_runtime(release)
-    if os.name != 'nt' and (target / 'certs/live').exists():
-        os.chmod(target / 'certs/live', 0o755)
-        for p in (target / 'certs/live').iterdir():
-            if p.is_file():
-                os.chown(p, 10001, 10001)
-                os.chmod(p, 0o400)
+    try:
+        if (target / 'subscription').exists():
+            from .subscription import runtime_permissions
+            runtime_permissions(target)
+        # Windows ACLs and Linux runtime ownership must be re-established on the destination.
+        for release in (target / 'releases').glob('*') if (target / 'releases').exists() else []:
+            secure_runtime(release)
+        if os.name != 'nt' and (target / 'certs/live').exists():
+            os.chmod(target / 'certs/live', 0o755)
+            for p in (target / 'certs/live').iterdir():
+                if p.is_file():
+                    os.chown(p, 10001, 10001)
+                    os.chmod(p, 0o400)
+    except Exception:
+        if target.exists():
+            shutil.rmtree(target, ignore_errors=True)
+        raise

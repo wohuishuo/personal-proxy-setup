@@ -1,32 +1,61 @@
 # Personal Proxy Setup
 
-> **Field Troubleshooting & Benchmarks (RFC-Style):** See [**wohuishuo/cn-campus-net-rfc**](https://github.com/wohuishuo/cn-campus-net-rfc) ([2026-12 V6 Upgrade Summary](docs/v6-brutal-20261225.md)).
+[![RFC Index](https://img.shields.io/badge/RFC%20Handbook-wohuishuo.github.io-0f3057)](https://wohuishuo.github.io/cn-campus-net-rfc/)
+[![Security Audit](https://img.shields.io/badge/audit-ACL%20248%20remediated-2d7a47)](PPS_248_STATUS.md)
+[![Tests](https://img.shields.io/badge/tests-72%20run%20%7C%200%20failed-1d4e89)](ci/verify.yml)
+[![License](https://img.shields.io/badge/license-MIT-4b5563)](LICENSE)
 
+**English** · [简体中文](README.zh-CN.md) · [Русский](README.ru.md) · [RFC Troubleshooting Site](https://wohuishuo.github.io/cn-campus-net-rfc/)
 
-Run Mihomo on an Ubuntu VPS with Docker Compose. VLESS REALITY (TCP 443) and Hysteria2 (UDP 443) are enabled by default. Optional entries are AnyTLS, TUIC v5, Trojan, Shadowsocks (SS, TCP/UDP 8388), and VLESS over XHTTP, WebSocket or gRPC.
+Deploy a pinned, hardened **Mihomo** personal proxy stack on **Ubuntu 24.04** with **Docker Compose**, token-protected HTTPS subscriptions, atomic certificate/config rotation, and an optional **metered guest-pass portal** (isolated process, expiry + shared upload/download quota).
 
-Enabling all nine entries uses **seven public port numbers**: TCP 443, 8388, 8443, 9443, 10443, 11443 and 12443, plus UDP 443, 8388 and 8443. An earlier deployment also used Shadowsocks with ShadowTLS and gRPC over Hysteria2. [Port mappings and deployment notes](docs/ports.md)
+> **Hit campus Wi-Fi throttling, packet loss, DNS stalls, or gRPC timeouts?**  
+> Read our RFC-style field handbook with sanitized 2026-09~12 raw JSON datasets and `-race`-verified Go patches:  
+> **[https://wohuishuo.github.io/cn-campus-net-rfc/](https://wohuishuo.github.io/cn-campus-net-rfc/)** ([GitHub](https://github.com/wohuishuo/cn-campus-net-rfc))
 
-[简体中文](README.zh-CN.md) · [Русский](README.ru.md)
+---
 
-## Install
+## Quick Start (3 Steps)
 
-1. Prepare a fresh Ubuntu 24.04 amd64 server with Docker Engine, Compose, Git, Python 3.12 and OpenSSL. Point a Cloudflare DNS-only A record at the server. Allow TCP and UDP 443.
-2. Clone this repository into `/opt/relay-lab`. Follow the [installation guide](docs/quickstart.md) to copy the two settings files, fill in your domain and DNS credentials, and preview the plan.
-3. Apply the plan and import `/var/lib/relay-lab/client.yaml` into a Mihomo client. Select an entry in the `Relay` group and check the connection from your device.
+1. Prepare a fresh **Ubuntu 24.04 amd64** VPS with Docker Engine, Compose, Git, Python 3.12, and OpenSSL. Point a **DNS-only** A record at the VPS and open TCP/UDP `443`.
+2. Clone into `/opt/personal-proxy-setup` and fill in your domain + DNS credentials following [`docs/quickstart.md`](docs/quickstart.md).
+3. Preview the plan first, then apply and import the generated profile:
 
-## How it works
+```bash
+sudo bash install.sh --settings /var/lib/relay-lab/settings.json
+```
 
-![A personal client connects to the VPS proxy. Guests use a separate gateway and proxy.](docs/assets/architecture.svg)
+---
 
-The client selects an entry, the VPS authenticates it, and Mihomo forwards the request. Manual selection is the default. Export a `fallback` profile for ordered failover, or `url-test` to choose by latency. Both probe every 120 seconds. Existing connections may need to reconnect. [Client selection](docs/client-selection.md)
+## Architecture
 
-| Guide (Chinese) | What it covers |
+![Personal client connects to the VPS proxy; guests use an isolated gateway and proxy.](docs/assets/architecture.svg)
+
+- **Default entries**: `VLESS REALITY` (`TCP 443`) + `Hysteria2` (`UDP 443`).
+- **Optional entries**: `AnyTLS`, `TUIC v5`, `Trojan`, `Shadowsocks` (`TCP/UDP 8388`), `VLESS` over `XHTTP` / `WS` / `gRPC`. (All 9 entries share **7 public ports** — see [`docs/ports.md`](docs/ports.md).)
+- **Security hardening (2026-12 audit)**:
+  - Atomic subscription publishing with TLS leaf-cert SHA-256 pinning & revoked-token `404` checks (`jp/subscription.py`).
+  - Casefold-safe streaming archive extraction (`jp/operations.py`).
+  - Atomic `iptables-restore --wait --noflush` / `ip6tables-restore` guest egress isolation (`templates/guest/guest-egress.sh`).
+  - Full PEM private-key armor detection (`RSA`/`EC`/`DSA`/`ENCRYPTED`/`OPENSSH`/`PGP`) in `scripts/package.py` & `scripts/scan-secrets.py`.
+  - Fail-closed `X-Relay-Peer` rate limiting, multi-slot `issue_key` tokens, and buffered prompt detection (`portal/*`).
+
+---
+
+## Documentation Map
+
+| Topic | Guide |
 | --- | --- |
-| [Protocols and ports](docs/ports.md) | All nine entries, client requirements and when to use each |
-| [Architecture](docs/architecture.md) | Request routing, source files and optional services |
-| [Operations](docs/server-setup.md) | Deployment lifecycle, certificate renewal, backup and rollback |
-| [Guest access](docs/guest-portal.md) | Separate credentials, expiration and shared upload/download quota |
-| [Tests](docs/evidence.md) | Protocol checks, failover tests and the scope of the results |
+| Fresh VPS install & prerequisites | [`docs/quickstart.md`](docs/quickstart.md) |
+| All 9 protocols & port table | [`docs/ports.md`](docs/ports.md) |
+| Architecture & request flow | [`docs/architecture.md`](docs/architecture.md) |
+| Client failover (`fallback` vs `url-test`) | [`docs/client-selection.md`](docs/client-selection.md) |
+| Updates, backups, cert renewal & rollback | [`docs/server-setup.md`](docs/server-setup.md) |
+| Metered guest portal & owner dashboard | [`docs/guest-portal.md`](docs/guest-portal.md) |
+| 2026-12 V6 Brutal & mobile failover summary | [`docs/v6-brutal-20261225.md`](docs/v6-brutal-20261225.md) |
+| 248-item security/algorithm remediation log | [`PPS_248_STATUS.md`](PPS_248_STATUS.md) |
+| Benchmarks & test scope | [`docs/evidence.md`](docs/evidence.md) |
 
-[Security](SECURITY.md) · [Dependencies](THIRD_PARTY.md) · [MIT license](LICENSE)
+---
+
+[Protocol Handbook](docs/training/README.md) · [Pinned Dependencies](versions.lock.json) · [Security Policy](SECURITY.md) · [Third Party](THIRD_PARTY.md) · [MIT License](LICENSE)

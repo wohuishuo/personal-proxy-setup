@@ -54,7 +54,7 @@ def transfer(direction, count):
             first_byte = None
             received = 0
             while True:
-                chunk = response.read(65536)
+                chunk = response.read1(65536)
                 if not chunk:
                     break
                 if first_byte is None:
@@ -88,6 +88,9 @@ if __name__ == '__main__':
         if item['ok']:
             break
         time.sleep(.25)
+    if not readiness or not readiness[-1]['ok']:
+        print(json.dumps({'readiness': readiness, 'latency': [], 'transfers': [], 'error': 'readiness_failed'}))
+        raise SystemExit(1)
     samples = {'readiness': readiness, 'latency': [], 'transfers': []}
     for i in range(args.repeats):
         samples['latency'].append(latency())

@@ -11,7 +11,7 @@ CONFIG = json.loads((STATE / "settings.json").read_text(encoding="utf-8"))
 SECRET_KEY = CONFIG["secret"]
 BASE = CONFIG["origin"].rstrip("/")
 ORIGIN = urlsplit(BASE)
-LOCAL = ORIGIN.hostname in ("127.0.0.1", "localhost")
+LOCAL = ORIGIN.hostname in ("127.0.0.1", "localhost", "::1")
 if (
     not ORIGIN.hostname
     or ORIGIN.username
@@ -22,7 +22,12 @@ if (
     or (ORIGIN.scheme != "https" and not (LOCAL and ORIGIN.scheme == "http"))
 ):
     raise RuntimeError("A dedicated HTTPS origin or a loopback development origin is required")
-ALLOWED_HOSTS = [ORIGIN.hostname, "127.0.0.1", "localhost"]
+_DEFAULT_PORT = 443 if ORIGIN.scheme == "https" else 80
+_HOST_FMT = f"[{ORIGIN.hostname}]" if ":" in ORIGIN.hostname else ORIGIN.hostname
+CANONICAL_NETLOC = f"{_HOST_FMT}:{ORIGIN.port}" if (ORIGIN.port and ORIGIN.port != _DEFAULT_PORT) else _HOST_FMT
+BASE = f"{ORIGIN.scheme}://{CANONICAL_NETLOC}"
+ORIGIN = urlsplit(BASE)
+ALLOWED_HOSTS = [ORIGIN.hostname, "127.0.0.1", "localhost", "::1"]
 DEBUG = False
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -63,6 +68,13 @@ DATABASES = {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": STATE / "portal.sqlite3",
         "OPTIONS": {"timeout": 8, "transaction_mode": "IMMEDIATE"},
+    }
+}
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "relay-portal-limits",
+        "OPTIONS": {"MAX_ENTRIES": 10000, "CULL_FREQUENCY": 4},
     }
 }
 AUTH_PASSWORD_VALIDATORS = [

@@ -14,6 +14,16 @@ RESERVED = {'DIRECT', 'REJECT', 'GLOBAL', 'JP-STABLE', 'JP-AUTO', 'JP-MOBILE', '
 DIRECT_DNS = ['https://223.5.5.5/dns-query#DIRECT', 'https://223.6.6.6/dns-query#DIRECT']
 
 
+def _has_skip_cert_verify(obj):
+    if isinstance(obj, dict):
+        if obj.get('skip-cert-verify'):
+            return True
+        return any(_has_skip_cert_verify(v) for v in obj.values())
+    if isinstance(obj, list):
+        return any(_has_skip_cert_verify(item) for item in obj)
+    return False
+
+
 def stable_profile(source, *, direct_domains=()):
     nodes = copy.deepcopy(native_nodes(source))
     names = [n.get('name') for n in nodes]
@@ -23,7 +33,7 @@ def stable_profile(source, *, direct_domains=()):
         raise ValueError('Duplicate or reserved node name')
     by_name = {n['name']: n for n in nodes}
     for node in nodes:
-        if node.get('skip-cert-verify'):
+        if _has_skip_cert_verify(node):
             raise ValueError('Certificate verification must remain enabled')
         seen = set()
         cursor = node['name']
@@ -61,8 +71,8 @@ def stable_profile(source, *, direct_domains=()):
         'proxy-groups': [
             {'name': 'JP-STABLE', 'type': 'select', 'proxies': ['JP-AUTO'] + names},
             {'name': 'JP-AUTO', 'type': 'fallback', 'proxies': auto_names,
-             'url': 'https://www.gstatic.com/generate_204', 'interval': 30,
-             'timeout': 6000, 'lazy': False, 'max-failed-times': 2},
+             'url': 'https://www.gstatic.com/generate_204', 'expected-status': '204',
+             'interval': 30, 'timeout': 6000, 'lazy': False, 'max-failed-times': 2},
         ],
         'dns': {
             'enable': True, 'listen': '127.0.0.1:1053', 'ipv6': False,

@@ -17,11 +17,32 @@ from .models import Inquiry, Pass, Plan
 from .owner import owner
 
 
+def _normalized_host(host, scheme):
+    text = (host or "").strip().lower()
+    default_port = ":443" if scheme == "https" else ":80"
+    if text.endswith(default_port):
+        text = text[: -len(default_port)]
+    return text
+
+
 class GuestLoginForm(AuthenticationForm):
     def confirm_login_allowed(self, user):
         super().confirm_login_allowed(user)
-        if not settings.LOCAL and user.is_staff and self.request.get_host().lower() == settings.ORIGIN.netloc.lower():
+        req_host = _normalized_host(self.request.get_host(), settings.ORIGIN.scheme)
+        cfg_host = _normalized_host(settings.ORIGIN.netloc, settings.ORIGIN.scheme)
+        if not settings.LOCAL and user.is_staff and req_host == cfg_host:
             raise self.get_invalid_login_error()
+
+
+class GuestLoginView(LoginView):
+    template_name = "portal/form.html"
+    authentication_form = GuestLoginForm
+    extra_context = {"title": "登录"}
+
+    def form_valid(self, form):
+        # Prevent inheriting a previous anonymous visitor's private inquiries on shared browsers.
+        self.request.session.pop("inquiries", None)
+        return super().form_valid(form)
 
 
 class InquiryForm(forms.ModelForm):
@@ -72,6 +93,7 @@ def register(request):
         return redirect("/")
     form = UserCreationForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
+        request.session.pop("inquiries", None)
         login(request, form.save())
         return redirect("/")
     return render(request, "portal/form.html", {"form": form, "title": "创建访客账号"})
@@ -97,7 +119,7 @@ def subscribe(request, token):
         "name": node_name,
         "type": "vless",
         "server": origin.hostname,
-        "port": origin.port or 443,
+        "port": origin.port or (443 if origin.scheme == "https" else 80),
         "uuid": settings.CONFIG["guest_uuid"],
         "network": "ws",
         "tls": origin.scheme == "https",
@@ -131,7 +153,7 @@ urlpatterns = [
     path("apply/", apply),
     path("s/<str:token>", subscribe),
     path("questions/", questions, name="questions"),
-    path("login/", LoginView.as_view(template_name="portal/form.html", authentication_form=GuestLoginForm, extra_context={"title": "登录"})),
+    path("login/", GuestLoginView.as_view()),
     path("logout/", LogoutView.as_view()),
     path("admin/", admin.site.urls),
 ]

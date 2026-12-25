@@ -31,6 +31,41 @@ def _forward(src, dst):
             pass
 
 
+ANSI_ESCAPE_RE = re.compile(rb"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))")
+SHELL_PROMPT_RE = re.compile(rb"(?:^|\n)root@[\w.-]+:[^\n]{0,160}#\s*$")
+
+
+def _strip_ansi(raw):
+    return ANSI_ESCAPE_RE.sub(b"", raw).replace(b"\r", b"")
+
+
+def _is_prompt_ready(raw_after_probe):
+    """Require a root shell prompt on the final line of fresh post-probe output (never MOTD)."""
+    if not raw_after_probe:
+        return False
+    clean = _strip_ansi(raw_after_probe)
+    return bool(SHELL_PROMPT_RE.search(clean))
+
+
+def _read_http_tunnel_header(sock, max_bytes=8192):
+    """Read HTTP CONNECT response header using chunked buffering; return (header, remainder)."""
+    buf = bytearray()
+    while len(buf) < max_bytes:
+        sep = buf.find(b"\r\n\r\n")
+        if sep != -1:
+            end = sep + 4
+            return bytes(buf[:end]), bytes(buf[end:])
+        part = sock.recv(min(4096, max_bytes - len(buf)))
+        if not part:
+            return bytes(buf), b""
+        buf.extend(part)
+    sep = buf.find(b"\r\n\r\n")
+    if sep != -1:
+        end = sep + 4
+        return bytes(buf[:end]), bytes(buf[end:])
+    return bytes(buf), b""
+
+
 def _tunnel(listener, gateway, proxy_port, connections):
     try:
         local, _ = listener.accept()
@@ -38,15 +73,12 @@ def _tunnel(listener, gateway, proxy_port, connections):
         remote = socket.create_connection(("127.0.0.1", proxy_port), timeout=8)
         connections.append(remote)
         remote.sendall(f"CONNECT {gateway}:22 HTTP/1.1\r\nHost: {gateway}:22\r\n\r\n".encode())
-        header = b""
-        while len(header) < 8192 and not header.endswith(b"\r\n\r\n"):
-            part = remote.recv(1)
-            if not part:
-                return
-            header += part
-        if not re.match(rb"HTTP/1\.[01] 200 ", header):
+        header, remainder = _read_http_tunnel_header(remote)
+        if not header.endswith(b"\r\n\r\n") or not re.match(rb"HTTP/1\.[01] 200 ", header):
             return
         remote.settimeout(None)
+        if remainder:
+            local.sendall(remainder)
         threading.Thread(target=_forward, args=(local, remote), daemon=True).start()
         _forward(remote, local)
     except OSError:
@@ -113,11 +145,14 @@ def command(action):
             env=dict(os.environ, TERM="xterm"),
         )
         data = bytearray()
+        total_seen = 0
         mutex = threading.Lock()
 
         def read():
+            nonlocal total_seen
             while chunk := proc.stdout.read(4096):
                 with mutex:
+                    total_seen += len(chunk)
                     data.extend(chunk)
                     del data[:-32768]
 
@@ -125,18 +160,36 @@ def command(action):
 
         def snapshot():
             with mutex:
-                return bytes(data)
+                return bytes(data), total_seen
 
         time.sleep(1.5)
+        _, baseline = snapshot()
         proc.stdin.write(b"\n")
-        # Require an idle shell prompt before sending even the identity check.
-        for _ in range(100):
-            clean = re.sub(rb"\x1b\[[0-?]*[ -/]*[@-~]", b"", snapshot()).replace(b"\r", b"")
-            if re.search(rb"(?:^|\n)root@[\w.-]+:[^\n]{0,160}#\s*$", clean):
-                break
+        # Require a fresh, settled shell prompt received strictly after our probe newline
+        # so MOTD banners containing prompt-like text cannot trigger early command injection.
+        stable_hits = 0
+        last_seen = baseline
+        for attempt in range(100):
+            buf, seen = snapshot()
+            fresh_count = max(0, seen - baseline)
+            fresh = buf[-fresh_count:] if fresh_count and fresh_count <= len(buf) else (buf if fresh_count > len(buf) else b"")
+            if _is_prompt_ready(fresh):
+                if seen == last_seen:
+                    stable_hits += 1
+                    if stable_hits >= 2:
+                        break
+                else:
+                    stable_hits = 0
+                    last_seen = seen
+            else:
+                stable_hits = 0
+                last_seen = seen
             if proc.poll() is not None:
                 return {"result": "unreachable"}
-            if _ in (12, 30):
+            if attempt in (12, 30):
+                _, baseline = snapshot()
+                stable_hits = 0
+                last_seen = baseline
                 proc.stdin.write(b"\n")
             time.sleep(0.2)
         else:
@@ -168,7 +221,8 @@ def command(action):
             proc.stdin.write(line[pos : pos + 96])
             time.sleep(0.05)
         for _ in range(65):
-            match = re.search(rb"(?:^|[\r\n])" + nonce.encode() + rb"(\{[^\r\n]+\})", snapshot())
+            buf, _ = snapshot()
+            match = re.search(rb"(?:^|[\r\n])" + nonce.encode() + rb"(\{[^\r\n]+\})", buf)
             if match:
                 return json.loads(match[1])
             time.sleep(0.2)

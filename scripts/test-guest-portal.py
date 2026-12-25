@@ -87,7 +87,11 @@ def main():
 
             def stop():
                 proc.terminate()
-                proc.wait(timeout=7)
+                try:
+                    proc.wait(timeout=7)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5)
 
             stack.callback(stop)
             return proc

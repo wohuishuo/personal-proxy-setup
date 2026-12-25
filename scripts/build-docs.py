@@ -20,8 +20,23 @@ def relative(source, target):
 
 
 def title(path):
-    match = re.search(r'^# (.+)$', path.read_text(encoding='utf-8'), re.M)
-    return match[1] if match else path.stem
+    in_fence = False
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if line.lstrip().startswith(('```', '~~~')):
+            in_fence = not in_fence
+            continue
+        if not in_fence and line.startswith('# '):
+            return line[2:].strip()
+    return path.stem
+
+
+def _check_safe_source(path):
+    if path.is_symlink() or (getattr(path, 'is_junction', None) and path.is_junction()):
+        raise ValueError(f'Refusing symlink/junction in documentation build: {path}')
+    resolved = path.resolve(strict=True)
+    if ROOT not in resolved.parents:
+        raise ValueError(f'Refusing source outside repository root: {path}')
+    return path
 
 
 def main():
@@ -31,10 +46,15 @@ def main():
         'guest-portal', 'guest-public', 'evidence', 'reading-site')]
     navigation += [p for p in pages if p not in navigation]
     OUT.mkdir(exist_ok=True)
-    shutil.copytree(ROOT / 'docs/assets', OUT / 'docs/assets', dirs_exist_ok=True)
+    assets_src = ROOT / 'docs/assets'
+    _check_safe_source(assets_src)
+    for asset in assets_src.rglob('*'):
+        _check_safe_source(asset)
+    shutil.copytree(assets_src, OUT / 'docs/assets', dirs_exist_ok=True, symlinks=True)
     (OUT / 'reports').mkdir(exist_ok=True)
     for p in (ROOT / 'reports').glob('*.json'):
-        shutil.copy2(p, OUT / 'reports' / p.name)
+        _check_safe_source(p)
+        shutil.copy2(p, OUT / 'reports' / p.name, follow_symlinks=False)
     data = {str(i): p.read_text(encoding='utf-8') for i, p in enumerate(navigation)}
     search_json = json.dumps(data, ensure_ascii=False).replace('<', '\\u003c')
     def shell(output, heading, body, source=None):
@@ -55,9 +75,7 @@ def main():
 <div class="layout"><aside><label for="search">搜索文档</label><input id="search" type="search" placeholder="搜索协议、DNS、性能…"><p class="empty" id="search-status" aria-live="polite"></p><nav aria-label="文档目录">{''.join(links)}</nav></aside><main id="main"><div class="crumb"><a href="{home}">首页</a><span>/</span><span>{html.escape(heading)}</span></div>{body}<footer>{edit}</footer></main></div><script type="application/json" id="search-data">{search_json}</script><script src="{js}" defer></script></body></html>''', encoding='utf-8')
     for p in pages:
         output = OUT / p.relative_to(ROOT).with_suffix('.html')
-        toc_options = {'toc_depth': '2-3'}
-        if p.parent == ROOT and p.name in ('README.md', 'README.zh-CN.md', 'README.ru.md'):
-            toc_options['slugify'] = slugify_unicode
+        toc_options = {'toc_depth': '2-3', 'slugify': slugify_unicode}
         renderer = markdown.Markdown(extensions=['extra', 'toc'], extension_configs={'toc': toc_options})
         content = renderer.convert(p.read_text(encoding='utf-8'))
         def rewrite(match):
@@ -80,7 +98,7 @@ def main():
             return attr + '="' + html.escape(value, quote=True) + '"'
         content = re.sub(r'(href|src)="([^"]+)"', rewrite, content)
         if p == ROOT / 'docs/evidence.md':
-            data = json.loads((ROOT / 'reports/directional.json').read_text())['results']
+            data = json.loads((ROOT / 'reports/directional.json').read_text(encoding='utf-8'))['results']
             content += ('<section class="chart"><h2>本地吞吐测试</h2><div class="tabs">'
                         '<button data-scenario="rtt80">额外 80 ms RTT</button>'
                         '<button data-scenario="download-loss">下载丢包</button>'

@@ -34,9 +34,20 @@ def issue_test_leaf(directory):
 
 
 def check_pair(cert, key, domain, *, ca=None, minimum_seconds=86400):
+    import re
+    import time
     validate_domain(domain)
     cli = openssl()
-    run([cli, 'x509', '-in', cert, '-noout', '-checkend', str(minimum_seconds)])
+    cert_text = Path(cert).read_text(encoding='utf-8')
+    blocks = re.findall(r'-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----', cert_text, re.S)
+    if not blocks:
+        raise ValueError('Certificate file contains no PEM certificates')
+    # Verify remaining validity for every certificate in the chain (leaf and intermediates).
+    for idx, block in enumerate(blocks):
+        if idx == 0:
+            run([cli, 'x509', '-in', cert, '-noout', '-checkend', str(minimum_seconds)])
+        else:
+            run([cli, 'x509', '-noout', '-checkend', str(minimum_seconds)], input=block + '\n')
     run([cli, 'x509', '-in', cert, '-noout', '-checkhost', domain])
     # OpenSSL checkhost may print mismatch with exit 0 in some versions. Verify explicitly.
     output = run([cli, 'x509', '-in', cert, '-noout', '-checkhost', domain]).stdout
@@ -46,7 +57,8 @@ def check_pair(cert, key, domain, *, ca=None, minimum_seconds=86400):
     b = run([cli, 'pkey', '-in', key, '-pubout']).stdout
     if a.strip() != b.strip():
         raise ValueError('Certificate and private key do not match')
-    verify = [cli, 'verify', '-untrusted', cert, '-verify_hostname', domain]
+    verify = [cli, 'verify', '-attime', str(int(time.time()) + int(minimum_seconds)),
+              '-untrusted', cert, '-verify_hostname', domain]
     if ca:
         verify += ['-CAfile', ca]
     run(verify + [cert])
@@ -74,15 +86,37 @@ def acme(state, domain, email, provider, credentials_file, lego, *, staging=Fals
     if '\n' in email or '@' not in email:
         raise ValueError('Invalid account email')
     state = Path(state)
-    credentials = json.loads(Path(credentials_file).read_text(encoding='utf-8'))
+    cred_path = Path(credentials_file)
+    if cred_path.is_symlink():
+        raise ValueError('DNS credentials file must not be a symlink')
+    if os.name == 'posix':
+        flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
+        fd = os.open(cred_path, flags)
+        try:
+            st = os.fstat(fd)
+            if not (st.st_mode & 0o100000) or (st.st_mode & 0o077):
+                raise ValueError('DNS credentials file must be a regular private file (mode 600)')
+            with os.fdopen(fd, 'r', encoding='utf-8') as f:
+                fd = -1
+                credentials = json.loads(f.read())
+        finally:
+            if fd != -1:
+                os.close(fd)
+    else:
+        credentials = json.loads(cred_path.read_text(encoding='utf-8'))
     if not isinstance(credentials, dict) or not credentials:
         raise ValueError('DNS credentials file must be a nonempty object')
+    blocked_vars = {
+        'PATH', 'PYTHONPATH', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'LD_AUDIT', 'HOME',
+        'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY',
+        'SSL_CERT_FILE', 'SSL_CERT_DIR', 'GODEBUG', 'GOTRACEBACK',
+    }
     env = {k: v for k, v in os.environ.items() if not k.startswith('LEGO_')}
     for k, v in credentials.items():
         if not re.fullmatch(r'[A-Z][A-Z0-9_]*', k) or not isinstance(v, str):
             raise ValueError('Invalid DNS credential entry')
-        # Prevent a credentials file from changing executable lookup or code loading.
-        if k.startswith('LEGO_') or k in ('PATH', 'PYTHONPATH', 'LD_PRELOAD', 'LD_LIBRARY_PATH', 'HOME'):
+        # Prevent a credentials file from changing executable lookup, code loading, TLS trust, or proxy routing.
+        if k.startswith('LEGO_') or k in blocked_vars:
             raise ValueError('Not a DNS credential variable')
         env[k] = v
     acme_dir = state / ('acme-staging' if staging else 'acme')

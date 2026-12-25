@@ -43,7 +43,7 @@ def prepare(state, args):
         if (
             (
                 dest.scheme != "https"
-                and not (dest.scheme == "http" and dest.hostname in ("127.0.0.1", "localhost"))
+                and not (dest.scheme == "http" and dest.hostname in ("127.0.0.1", "localhost", "::1"))
             )
             or not dest.hostname
             or dest.username
@@ -55,6 +55,11 @@ def prepare(state, args):
             raise ValueError("Use a dedicated HTTPS origin or an HTTP loopback origin")
         if not 1024 <= args.core_port <= 65535:
             raise ValueError("Use an unprivileged guest port")
+        if dest.port is not None:
+            if dest.port == args.core_port:
+                raise ValueError("Origin port must differ from --core-port")
+            if dest.scheme == "http" and dest.port < 1024:
+                raise ValueError("Local HTTP origin port must be unprivileged (>= 1024)")
         tls = private_directory(state / "core-state")
         subprocess.run(
             [
@@ -114,10 +119,18 @@ def prepare(state, args):
     call_command("migrate", interactive=False, verbosity=0)
     call_command("collectstatic", interactive=False, verbosity=0)
     login = state / "owner-login.txt"
+    created_login = False
     if not login.exists():
         write_private(login, "owner\n" + secrets.token_urlsafe(24) + "\n")
-    if not get_user_model().objects.filter(username="owner").exists():
-        get_user_model().objects.create_superuser("owner", password=login.read_text().splitlines()[1])
+        created_login = True
+    password = login.read_text(encoding="utf-8").splitlines()[1]
+    User = get_user_model()
+    owner_user = User.objects.filter(username="owner").first()
+    if owner_user is None:
+        User.objects.create_superuser("owner", password=password)
+    elif created_login:
+        owner_user.set_password(password)
+        owner_user.save(update_fields=["password"])
     marker.unlink()
     print("Initialized. Owner login is in the private state directory.")
 
@@ -159,8 +172,9 @@ def serve(state, args):
                 return
         threading.Thread(target=open_when_ready, daemon=True).start()
     with state_lock(state):
-        ver = subprocess.run([binpath, "-v"], capture_output=True, timeout=8, check=True).stdout.decode()
-        if "v1.19.33 " not in ver:
+        import re
+        ver = subprocess.run([binpath, "-v"], capture_output=True, timeout=8, check=True).stdout.decode("utf-8", "replace")
+        if not re.search(r"\bv1\.19\.33\b", ver):
             raise ValueError("Expected the project-pinned Mihomo v1.19.33 binary")
         data = private_directory(state / "core-state")
         command = [str(binpath), "-d", str(data), "-f", config]
@@ -194,7 +208,11 @@ def serve(state, args):
             )
         finally:
             child.terminate()
-            child.wait(timeout=10)
+            try:
+                child.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait(timeout=5)
 
 
 def main():
